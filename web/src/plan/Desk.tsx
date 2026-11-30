@@ -101,6 +101,9 @@ export function Desk(props: {
   const [shown, setShown] = createSignal<Record<string, number>>({});
   const [lit, setLit] = createSignal<ReadonlySet<string>>(new Set());
   const [hoverRow, setHoverRow] = createSignal<HTMLElement>();
+  /** The light comes from one file, not from a drawer. In a list not grouped by place, it then lights only that file. */
+  const [fromFile, setFromFile] = createSignal(false);
+  const oneFile = () => view() !== "place" && fromFile();
   const [flowing, setFlowing] = createSignal(false);
   /** Drawer counts while files fly in. */
   const [ticks, setTicks] = createSignal<Record<string, number>>();
@@ -278,7 +281,11 @@ export function Desk(props: {
 
   // ---------------------------------------------------------------- highlight
 
-  const light = (keys: string[] | null) => setLit(new Set(keys ?? []));
+  /** Light the drawers with these keys, their chutes and their files. `file`: the light comes from one file. */
+  const light = (keys: string[] | null, file = false) => {
+    setFromFile(file);
+    setLit(new Set(keys ?? []));
+  };
   let dragging = false;
   const onPointerOver = (e: PointerEvent) => {
     if (dragging || flowing()) return;
@@ -288,7 +295,7 @@ export function Desk(props: {
     const row = el?.matches(".frow") ? el : undefined;
     if (row !== hoverRow()) setHoverRow(row);
     const key = el?.dataset.key;
-    light(!key || key === "_all" ? null : key === "_small" ? fit().hidden.map((d) => d.key) : [key]);
+    light(!key || key === "_all" ? null : key === "_small" ? fit().hidden.map((d) => d.key) : [key], !!el && !el.matches(".dr"));
   };
   const onPointerLeave = () => {
     if (dragging) return;
@@ -563,7 +570,7 @@ export function Desk(props: {
     return (
       <div
         class="frow"
-        classList={{ place: byRow(), lit: byRow() && lit().has(key()), sel: props.selected.has(item().file), glow: flash() === item().file, done: !props.editable }}
+        classList={{ place: byRow(), lit: byRow() && lit().has(key()) && (!oneFile() || hoverRow()?.dataset.file === item().file), sel: props.selected.has(item().file), glow: flash() === item().file, done: !props.editable }}
         style={byRow() ? tint(d()) : undefined}
         tabindex="0"
         data-nav
@@ -730,7 +737,7 @@ export function Desk(props: {
             </select>
           </label>
         </div>
-        <div ref={list} class="list" classList={{ dim: lit().size > 0, byrow: view() !== "place" }} onScroll={remeasure} onPointerDown={onPointerDown} onClick={onClick} onKeyDown={onKeyDown}>
+        <div ref={list} class="list" classList={{ dim: lit().size > 0 && !oneFile(), byrow: view() !== "place" }} onScroll={remeasure} onPointerDown={onPointerDown} onClick={onClick} onKeyDown={onKeyDown}>
           <Show when={asks().length}>
             <AskStrip
               items={asks()}
