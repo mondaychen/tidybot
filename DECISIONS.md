@@ -540,6 +540,42 @@ redesigned the rest for a CLI that an agent drives. Open questions are collected
     - Undo and reopen stay two steps. In the web interface, "Reopen as a new plan" shows on a past plan
       with files put back, and on a discarded plan.
 
+34. **The plan's page is a sorting desk** *(requested, 2026-11-30)*. The design came from seven rounds on an
+    artboard. The files are on the left, a cabinet with one drawer for each place is on the right, and a
+    chute goes from each place's files to its drawer. The chute's width grows with the number of files.
+    - **Only UI.** The page uses only what a plan item has now: name, new name, place, destination,
+      delete, status, note, confidence and warnings. Changes go through `plans.retarget` and
+      `plans.skip`, as before. An earlier design put files in groups ("Yosemite in May"). Plans have no
+      groups, so that design was dropped.
+    - **Your call.** Four kinds of file need the user's call. Each has a default: the choice with a
+      ring. If the user doesn't answer, apply does what the ring says.
+      - A guess below 60% confidence: the agent's place is used.
+      - No place fits (`agent found no matching place`): the file stays.
+      - A clash with a file that is already there: both are kept, and this file gets a number. So the page
+        always applies with `onConflict: "rename"`, and the check box for it is gone. "Leave it" is the
+        answer for a file that must not move.
+      - A file that can't move (invalid, or failed before): it stays.
+      An answer is saved at once. A confirmed guess gets the note `edited by user`, and "Leave it" gets
+      `skipped by user`, so the question doesn't come back.
+    - **Long plans stay short.** Each place shows its first 4 files, then "N more files · show 40". A long
+      "Your call" shows its first 6. When the drawers don't fit, the places with the fewest files share
+      one drawer.
+    - **Group by: Place | File type | None. Sort: Worth a look first | Name | File type.** Place is the
+      default. In the other views, each file has a chip with its place, and pointing at a file draws its
+      chute. The choice is kept in the browser's `localStorage`, not in tidybot's settings. Sort by date or
+      size needs data that plans don't have (see TODO).
+    - **Colors.** A place's color comes from its position in the user's list of places, so a place has
+      the same color in every plan.
+    - **Moves.** Click a file, press C, or drag it to a drawer. Cmd-click, Shift-click or Space selects
+      several files. Each change shows a short message with Undo. Undo sends the files back with
+      `retarget` or `skip`.
+    - **Apply still takes two steps** (#32). "Tidy up" shows the server's preview, then the user confirms.
+      The files fly to their drawers while the server moves them. The animation shows nothing that the
+      server reports: `apply` sends no progress. The end card counts what the result says, and has "Put
+      back".
+    - **Narrow windows** put the drawers above the files and show no chutes. Each block then shows its
+      place's name.
+
 ## 🟡 Open questions
 
 1. **Is `find` enough?** Ranked full-text search plus agent-side semantic search over `summary list` works
@@ -558,3 +594,9 @@ redesigned the rest for a CLI that an agent drives. Open questions are collected
 5. **Cleanup/trash.** Deleting files to the trash is in (#26). Moving whole folders as one unit was **dropped** as
    overkill: tidybot organizes files, and folders in the scanned directory are left alone.
 6. **Name.** It's `tidybot` for now. The license is Apache 2.0. There's no npm scope yet.
+
+## TODO
+
+1. **Sort the plan's files by date or by size.** The plan page can sort only by name and file type,
+   because a plan item has no date and no size. This needs a tidybot change: `propose` (or the UI
+   server) must add each file's modification time and size to the item.

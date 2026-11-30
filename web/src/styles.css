@@ -367,7 +367,6 @@ ul.items { list-style: none; padding: 0; margin: 0 -16px !important; }
 .destination select { width: 220px; }
 .notes { font-size: 12.5px; margin-top: 1px; }
 .notes:empty { display: none; }
-.context { margin: 22px 2px; }
 
 /* The bar at the bottom of a plan: totals, the selection and the main action stay in reach. */
 .bar {

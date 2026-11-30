@@ -121,11 +121,13 @@ Global flags: `--json` (or `TIDYBOT_JSON=1`), `-g/--global`, `--project <dir>`.
 `tidybot ui` starts a local server and opens a page in your browser. On this page you can do the
 human-facing tasks without commands. The page has four parts:
 
-- **Plans:** the plans that wait for your review. A plan shows its files in groups, one for each
-  destination, with the files that need attention first. The menu on a file's row changes where it
-  goes (a place, another folder, the trash, or nowhere), and the change is saved at once. You can
-  also rename a file, or change many files at once. Before files move, the page shows how many go to
-  each folder, and you confirm. After that, one button puts them back.
+- **Plans:** the plans that wait for your review. A plan shows its files on the left and one drawer
+  for each place on the right, with a chute between them. "Your call" lists the files that need you:
+  guesses, files with no place, name clashes and files that can't move. A ring marks what tidybot does
+  if you skip one. Click a file (or press C) to change where it goes, or drag it to a drawer. You can
+  also rename a file, or select many files with Cmd-click or Shift-click. Group the files by place,
+  by file type or not at all; the page remembers your choice. "Tidy up" shows what happens, and you
+  confirm. After that, one button puts the files back.
 - **History:** your past plans. Put back all the files of a plan here, or single files on the plan's
   page. After you put back files, "Reopen as a new plan" makes a new plan with them, for review. The
   old plan stays as the record of what happened.
