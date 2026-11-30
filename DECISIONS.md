@@ -547,16 +547,26 @@ redesigned the rest for a CLI that an agent drives. Open questions are collected
       delete, status, note, confidence and warnings. Changes go through `plans.retarget` and
       `plans.skip`, as before. An earlier design put files in groups ("Yosemite in May"). Plans have no
       groups, so that design was dropped.
-    - **Your call.** Four kinds of file need the user's call. Each has a default: the choice with a
+    - **Your call.** Four kinds of file need the user's call. Two have a default: the choice with a
       ring. If the user doesn't answer, apply does what the ring says.
       - A guess below 60% confidence: the agent's place is used.
-      - No place fits (`agent found no matching place`): the file stays.
       - A clash with a file that is already there: both are kept, and this file gets a number. So the page
         always applies with `onConflict: "rename"`, and the check box for it is gone. "Leave it" is the
         answer for a file that must not move.
-      - A file that can't move (invalid, or failed before): it stays.
+      - No place fits (`agent found no matching place`): no ring. The agent looked for a place, found
+        none, and gives the file to the user (the guide says to use `null`, not `skip`, when unsure).
+        The file shows "Stays for now": if the user doesn't answer, nothing happens to it, but nothing
+        is decided either.
+      - A file that can't move (invalid, or failed before): no ring, "Stays for now".
       An answer is saved at once. A confirmed guess gets the note `edited by user`, and "Leave it" gets
       `skipped by user`, so the question doesn't come back.
+    - **Leave it is a decision.** A file stays for one of two reasons. A skip ("left in place by agent",
+      or "Leave it": "skipped by user") is a decision to keep the file there. A file with no place, or
+      one that can't move, stays because nobody decided. The page keeps them apart: undecided files
+      have a dotted chute, the "Stays in …" drawer shows how many are not decided, and the confirm
+      sheet counts them on their own line. Undecided files come before the guesses in "Your call".
+      A skip lasts only for its plan: tidybot doesn't remember it, so the next scan offers the file
+      again. Keeping a file there for good needs a tidybot change (see TODO).
     - **Long plans stay short.** Each place shows its first 4 files, then "N more files · show 40". A long
       "Your call" shows its first 6. When the drawers don't fit, the places with the fewest files share
       one drawer.
@@ -600,3 +610,6 @@ redesigned the rest for a CLI that an agent drives. Open questions are collected
 1. **Sort the plan's files by date or by size.** The plan page can sort only by name and file type,
    because a plan item has no date and no size. This needs a tidybot change: `propose` (or the UI
    server) must add each file's modification time and size to the item.
+2. **Remember files that the user leaves where they are.** "Leave it" (`plan skip`) applies only to
+   its plan. The next scan offers the same file again. To keep a file there for good, tidybot needs a
+   change: for example a list of files to ignore, or a rule that "Leave it" can add.

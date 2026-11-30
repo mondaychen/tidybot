@@ -10,7 +10,7 @@ import { ConfirmButton, ErrorText, Loaded, PathText, createAction, errorMessage 
 import { basename, countsText, dateTime, describeTrash, isDone, listing, planStatus, plural, relative, when } from "../format";
 import { Desk, type DeskHandle } from "../plan/Desk";
 import { type PickAt, Picker } from "../plan/Picker";
-import { type Drawer, KEEP, TRASH, askOf, drawerOf, drawers, isMine, moveTo, nameOf, targetOf, tint } from "../plan/model";
+import { type Drawer, KEEP, TRASH, askOf, drawerOf, drawers, isMine, isUndecided, moveTo, nameOf, targetOf, tint } from "../plan/model";
 import "../plan/plan.css";
 
 export function PlanPage() {
@@ -206,6 +206,8 @@ function PlanView(props: { plan: Accessor<Plan>; places: PlaceInfo[]; onChange: 
   );
 
   const asks = () => plan().items.filter((i) => editable() && askOf(i)).length;
+  /** Asks with no ring: if you don't answer, nothing is decided and the file stays. */
+  const undecided = () => plan().items.filter((i) => editable() && isUndecided(askOf(i))).length;
   const places = () => shelf().filter((d) => d.key !== KEEP && d.key !== TRASH && d.count > 0);
   const toApply = () => plan().counts.toMove + plan().counts.toDelete + plan().items.filter((i) => askOf(i) === "clash").length;
 
@@ -359,7 +361,11 @@ function PlanView(props: { plan: Accessor<Plan>; places: PlaceInfo[]; onChange: 
                           <b>
                             {asks()} {asks() === 1 ? "needs" : "need"} your call.
                           </b>{" "}
-                          If you skip {asks() === 1 ? "it" : "them"}, tidybot uses the choice with a ring.
+                          {undecided() === 0
+                            ? "If you don't answer, tidybot uses the choice with a ring."
+                            : undecided() === asks()
+                              ? `If you don't answer, ${asks() === 1 ? "it stays" : "they stay"} where ${asks() === 1 ? "it is" : "they are"} for now.`
+                              : "If you don't answer, tidybot uses the ring. Files with no ring stay."}
                         </Show>
                       </Show>
                     }
@@ -488,10 +494,13 @@ function AgentContext(props: { context: PlanContext }) {
  * the apply, so a plan that the agent changed in the meantime is not applied.
  */
 function ConfirmApply(props: { preview: ApplyPreview; plan: Plan; asks: number; busy: boolean; onApply: () => void; onCancel: () => void }) {
+  /** Asks with a ring, and files that stay because nobody decided: no place, or can't move. */
+  const ringed = () => props.asks - noPlace() - stay();
+  const noPlace = () => props.plan.items.filter((i) => askOf(i) === "none").length;
   const folders = () => new Set(props.preview.wouldMove.map((m) => m.to.replace(/[\\/][^\\/]*$/, ""))).size;
   const label = () =>
     listing([props.preview.wouldMove.length ? `Move ${plural(props.preview.wouldMove.length, "file")}` : "", props.preview.wouldTrash.length ? `delete ${props.preview.wouldTrash.length}` : ""].filter(Boolean)) || "Tidy up";
-  const stay = () => props.plan.items.filter((i) => i.status === "invalid" || i.status === "failed").length;
+  const stay = () => props.plan.items.filter((i) => askOf(i) === "problem").length;
   return (
     <div class="sheet">
       <h2>Tidy up now?</h2>
@@ -506,13 +515,20 @@ function ConfirmApply(props: { preview: ApplyPreview; plan: Plan; asks: number; 
             {plural(props.preview.wouldTrash.length, "file")} {props.preview.wouldTrash.length === 1 ? "is" : "are"} deleted ({describeTrash(props.preview.trash)}).
           </li>
         </Show>
-        <Show when={props.asks}>
+        <Show when={ringed() > 0}>
           <li>
-            {plural(props.asks, "file")} that {props.asks === 1 ? "needs" : "need"} your call {props.asks === 1 ? "gets" : "get"} the choice with a ring.
+            {plural(ringed(), "file")} that {ringed() === 1 ? "needs" : "need"} your call {ringed() === 1 ? "gets" : "get"} the choice with a ring.
+          </li>
+        </Show>
+        <Show when={noPlace()}>
+          <li>
+            {plural(noPlace(), "file")} with no place {noPlace() === 1 ? "stays where it is" : "stay where they are"}. Nothing is decided about {noPlace() === 1 ? "it" : "them"}.
           </li>
         </Show>
         <Show when={stay()}>
-          <li>{plural(stay(), "file")} that can't move stay where they are.</li>
+          <li>
+            {plural(stay(), "file")} that can't move {stay() === 1 ? "stays where it is" : "stay where they are"}.
+          </li>
         </Show>
         <li class="muted">If a file with the same name is already there, the moved file gets a number, as in “photo (1).jpg”.</li>
       </ul>

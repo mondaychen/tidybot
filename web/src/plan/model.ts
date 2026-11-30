@@ -28,6 +28,8 @@ export interface Drawer {
   /** A place's color. Null: no color (files that stay, folders that aren't places). */
   hue: number | null;
   count: number;
+  /** The keep drawer of an open plan: files there that nobody decided about (no place, or can't move). */
+  undecided?: number;
 }
 
 const placeKey = (name: string) => `place:${name}`;
@@ -92,7 +94,10 @@ export function drawers(plan: Plan, places: PlaceInfo[], o: { tildify: (p: strin
     return i < 0 ? 4e5 : i;
   };
   for (const [key, count] of [...counts].sort((a, b) => rank(a[0]) - rank(b[0]) || a[0].localeCompare(b[0]))) {
-    if (key === KEEP) out.push({ key, name: o.open ? `Stays in ${src}` : `In ${src}`, path: o.tildify(plan.source), hue: null, count });
+    if (key === KEEP) {
+      const undecided = o.open ? plan.items.filter((i) => drawerOf(i) === KEEP && isUndecided(askOf(i))).length : 0;
+      out.push({ key, name: o.open ? `Stays in ${src}` : `In ${src}`, path: o.tildify(plan.source), hue: null, count, undecided });
+    }
     else if (key === TRASH) out.push({ key, name: "Trash", path: o.trashTarget, hue: TRASH_HUE, count });
     else if (key.startsWith("place:")) {
       const name = key.slice("place:".length);
@@ -119,9 +124,11 @@ export function paint(el: HTMLElement, d: { hue: number | null } | undefined): v
 /**
  * Files that need the user's call, and what tidybot does if the user doesn't answer:
  * - `guess`: the agent wasn't sure. The guess is used.
- * - `none`: the agent found no place. The file stays.
  * - `clash`: a file with the same name is already there. Both are kept: this one gets a number.
- * - `problem`: the file can't move as it is (invalid, or failed before). It stays.
+ * - `none`: the agent looked and found no place, so it gives the file to the user. Nobody decided
+ *   anything: the file stays only because nothing happens to it. This is not a skip, which is a
+ *   decision to keep the file there ("left in place by agent", or "Leave it": "skipped by user").
+ * - `problem`: the file can't move as it is (invalid, or failed before). It stays, also not decided.
  */
 export type Ask = "guess" | "none" | "clash" | "problem";
 
@@ -135,6 +142,9 @@ export function askOf(item: PlanItem): Ask | null {
   if (item.status === "skipped" && item.note === NO_PLACE_NOTE) return "none";
   return null;
 }
+
+/** An ask with no default answer: if the user doesn't answer, the file stays, and stays undecided. */
+export const isUndecided = (a: Ask | null) => a === "none" || a === "problem";
 
 /** The conflict in words, without the "conflict:" prefix. */
 export const clashText = (item: PlanItem) => (item.warnings ?? []).find(conflict)?.replace(/^conflict:\s*/, "") ?? "";

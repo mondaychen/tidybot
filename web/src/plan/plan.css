@@ -144,8 +144,15 @@ mark { padding: 0 1px; border-radius: 3px; background: color-mix(in oklch, var(-
 
 /* Your call: one line for each file that needs it. A ring marks the answer used if you skip it. */
 .ask { margin: 0 0 10px; padding: 2px 0 4px; border-radius: 12px; background: var(--warn-soft); box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--warn-fill) 40%, transparent); }
-.ask-head { display: flex; gap: 10px; align-items: baseline; padding: 6px 16px 0; font-size: 11.5px; font-weight: 650; color: var(--warn); }
+.ask .ask-head { display: flex; justify-content: flex-start; gap: 10px; align-items: baseline; width: 100%; min-height: 0; height: auto; padding: 6px 16px 2px 16px; border-radius: 12px 12px 0 0; background: none; box-shadow: none; text-align: left; white-space: normal; font-size: 11.5px; font-weight: 650; color: var(--warn); }
+.ask-head:hover:not(:disabled) { background: color-mix(in oklch, var(--warn-fill) 10%, transparent); }
+.ask-head:active:not(:disabled) { transform: none; }
+.ask-head:focus-visible { outline: 3px solid var(--focus); outline-offset: -3px; }
+/* The arrow sits in the file icons' column (18px wide), and the text starts where the file names start. */
+.ask-head .chevron { align-self: center; margin: 0 5px 0 3px; color: var(--warn); }
+.ask-head b { flex: none; font-weight: 650; }
 .ask-head span { font-weight: 500; color: var(--muted); }
+.ask-head[aria-expanded="false"] { padding-bottom: 6px; border-radius: 12px; }
 .askrow { position: relative; display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; align-items: center; gap: 10px; min-height: 44px; padding: 3px 12px 3px 16px; transition: opacity 160ms; }
 .askrow::after { content: ""; position: absolute; right: -12px; top: 50%; width: 10px; height: 10px; margin-top: -7px; border: 2px dashed var(--pc); border-radius: 50%; background: var(--bg); }
 .askrow:focus-visible { outline: 3px solid var(--focus); outline-offset: -3px; border-radius: 10px; }
@@ -155,7 +162,9 @@ mark { padding: 0 1px; border-radius: 3px; background: color-mix(in oklch, var(-
 .askrow .t b em { margin-left: 8px; padding: 0 6px; border-radius: 6px; background: var(--well); color: var(--muted); font-size: 10.5px; font-style: normal; font-weight: 650; }
 .askrow .t b em.badge-clash, .askrow .t b em.badge-problem { background: color-mix(in srgb, var(--warn-fill) 22%, transparent); color: var(--warn); }
 .askrow .t > span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.5px; color: var(--muted); }
-.askrow .opts { display: flex; gap: 5px; }
+.askrow .opts { display: flex; gap: 5px; align-items: center; }
+.askrow .opts .undecided { padding: 0 4px 0 2px; color: var(--muted); font-size: 11.5px; font-style: italic; white-space: nowrap; }
+.askrow.undecided::after { border-style: dotted; }
 .ans { gap: 6px; min-height: 0; height: 26px; padding: 0 10px 0 8px; border-radius: 13px; background: color-mix(in oklch, var(--pc) 12%, var(--control)); box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--pc) 35%, transparent); font-size: 12.5px; font-weight: 550; }
 .ans::before { content: ""; width: 8px; height: 8px; border-radius: 2.5px; background: var(--pc); }
 .ans:hover:not(:disabled) { background: color-mix(in oklch, var(--pc) 22%, var(--control)); }
@@ -178,7 +187,8 @@ mark { padding: 0 1px; border-radius: 3px; background: color-mix(in oklch, var(-
 .chutes path { fill: none; stroke-linecap: round; transition: opacity 160ms; }
 .chutes .tube { stroke: var(--pc); stroke-opacity: 0.38; }
 .chutes .core { stroke: var(--pc); stroke-opacity: 0.9; }
-.chutes .guess { stroke: var(--pc); stroke-width: 2; stroke-dasharray: 2 6; }
+.chutes .ask { stroke: var(--pc); stroke-width: 2; stroke-dasharray: 2 6; }
+.chutes .undecided { stroke: var(--pc); stroke-width: 1.5; stroke-dasharray: 0.1 6; stroke-opacity: 0.8; }
 .chutes.dim g:not(.lit) path { opacity: 0.18; }
 .chutes g.lit .tube { stroke-opacity: 0.6; }
 .chutes g.off path { opacity: 0.55; }
@@ -198,6 +208,10 @@ mark { padding: 0 1px; border-radius: 3px; background: color-mix(in oklch, var(-
 .dr .pl b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13.5px; font-weight: 650; }
 .dr .pl > span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 10.5px/1.5 ui-monospace, "SF Mono", Menlo, monospace; color: var(--muted); }
 .cab.tight .dr .pl > span { display: none; }
+.dr .pl > span.sub-undecided em { font: 600 11px/1.5 -apple-system, BlinkMacSystemFont, system-ui, sans-serif; font-style: normal; color: var(--warn); }
+/* A short drawer hides the folder, but still says how many files are not decided. */
+.cab.tight .dr .pl > span.sub-undecided, .desk.narrow .dr .pl > span.sub-undecided { display: block; font-size: 0; }
+.cab.tight .dr .pl > span.sub-undecided em, .desk.narrow .dr .pl > span.sub-undecided em { font-size: 10.5px; }
 .dr .cnt { font-size: 20px; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
 .cab.tight .dr .cnt { font-size: 15px; }
 .dr .cnt small { margin-left: 3px; color: var(--muted); font-size: 11px; font-weight: 500; letter-spacing: 0; }
