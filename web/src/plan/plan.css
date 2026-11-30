@@ -87,11 +87,17 @@ mark { padding: 0 1px; border-radius: 3px; background: color-mix(in oklch, var(-
 
 .list { position: relative; flex: 1; overflow: auto; padding: 2px 12px 14px; scrollbar-width: thin; }
 
-/* A block of files that go to one place, in its color, with a spout toward its chute. */
-.blk { position: relative; margin: 0 0 6px; padding: 2px 0; border-radius: 12px; background: color-mix(in oklch, var(--pc) 6%, transparent); box-shadow: inset 4px 0 0 var(--pc); transition: background-color 160ms, box-shadow 160ms, opacity 160ms; }
+/* A block of files that go to one place, with a spout toward its chute. */
+.blk { position: relative; margin: 0 0 6px; padding: 2px 0; border-radius: 12px; background: color-mix(in oklch, var(--pc) 6%, transparent); transition: background-color 160ms, box-shadow 160ms, opacity 160ms; }
+/* A place's block is a drawer front: the same card, shadow, bar and lit ring as its drawer (.dr). */
+.blk.place { margin-bottom: 8px; background: var(--card-solid); box-shadow: inset 0 1px 0 var(--rim), 0 0 0 1px var(--edge), 0 1px 2px var(--contact), 0 4px 10px -6px var(--shade); }
+/* The place's tab: a straight 8px bar that the corners cut, as on a drawer (.dr::before). */
+.blk.place::before { content: ""; position: absolute; inset: 0; z-index: 1; border-radius: inherit; background: linear-gradient(to right, var(--pc) 8px, transparent 8px); pointer-events: none; }
 .blk.place::after { content: ""; position: absolute; right: -12px; top: 50%; width: 12px; height: 18px; margin-top: -9px; border-radius: 0 9px 9px 0; background: var(--pc); opacity: 0.7; }
-.blk.lit { background: color-mix(in oklch, var(--pc) 14%, transparent); box-shadow: inset 4px 0 0 var(--pc), inset 0 0 0 1.5px color-mix(in oklch, var(--pc) 50%, transparent); }
-.blk.drop { box-shadow: inset 4px 0 0 var(--pc), inset 0 0 0 2.5px var(--pc); }
+.blk.lit { background: color-mix(in oklch, var(--pc) 14%, transparent); box-shadow: inset 0 0 0 1.5px color-mix(in oklch, var(--pc) 50%, transparent); }
+.blk.drop { box-shadow: inset 0 0 0 2.5px var(--pc); }
+.blk.place.lit { background: var(--card-solid); box-shadow: 0 0 0 2px var(--pc), 0 4px 10px -6px var(--shade); }
+.blk.place.drop { box-shadow: 0 0 0 3px var(--pc), 0 10px 20px -8px var(--shade); }
 .list.dim .blk.place:not(.lit), .list.dim .askrow:not(.lit) { opacity: 0.45; }
 /* A place's name: the chute and the color say it on a wide desk, so it shows only for shared drawers and narrow windows. */
 .blk-name { display: none; align-items: baseline; gap: 8px; padding: 8px 14px 2px 16px; font-size: 11.5px; font-weight: 650; color: color-mix(in oklch, var(--pc) 70%, var(--ink)); }
