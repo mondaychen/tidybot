@@ -164,8 +164,10 @@ mark { padding: 0 1px; border-radius: 3px; background: color-mix(in oklch, var(-
 .askrow:focus-visible { outline: 3px solid var(--focus); outline-offset: -3px; border-radius: 10px; }
 .askrow .file-icon { width: 16px; height: 19px; }
 .askrow .t { min-width: 0; }
-.askrow .t b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 600; }
-.askrow .t b em { margin-left: 8px; padding: 0 6px; border-radius: 6px; background: var(--well); color: var(--muted); font-size: 10.5px; font-style: normal; font-weight: 650; }
+/* The name gets the ellipsis, so the badge after it is always shown in full. */
+.askrow .t b { display: flex; align-items: baseline; min-width: 0; white-space: nowrap; font-size: 13px; font-weight: 600; }
+.askrow .t b .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.askrow .t b em { flex: none; margin-left: 8px; padding: 0 6px; border-radius: 6px; background: var(--well); color: var(--muted); font-size: 10.5px; font-style: normal; font-weight: 650; }
 .askrow .t b em.badge-clash, .askrow .t b em.badge-problem { background: color-mix(in srgb, var(--warn-fill) 22%, transparent); color: var(--warn); }
 .askrow .t > span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.5px; color: var(--muted); }
 .askrow .opts { display: flex; gap: 5px; align-items: center; }
@@ -255,7 +257,8 @@ mark { padding: 0 1px; border-radius: 3px; background: color-mix(in oklch, var(-
 /* The bar under the desk. */
 .desk-bar { position: static; margin: 12px -6px 0; }
 .desk-bar .bar-row { flex-wrap: nowrap; }
-.desk-bar .status { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+/* The padding keeps the dot's 4px halo inside the clip; the negative margin keeps the text where it was. */
+.desk-bar .status { flex: 1; min-width: 0; margin-left: -4px; padding-left: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
 .desk-bar .status b { font-weight: 650; }
 .desk-bar .status button { vertical-align: 0; }
 .error-line { color: var(--bad); }

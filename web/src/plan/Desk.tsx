@@ -997,7 +997,7 @@ function AskStrip(props: {
                 <FileIcon name={nameOf(item)} />
                 <span class="t">
                   <b>
-                    {props.hl(nameOf(item))}
+                    <span class="nm">{props.hl(nameOf(item))}</span>
                     <Show when={BADGE[kind()]}>
                       <em class={`badge-${kind()}`}>{item.status === "failed" ? "failed" : BADGE[kind()]}</em>
                     </Show>
