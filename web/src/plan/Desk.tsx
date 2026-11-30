@@ -155,6 +155,12 @@ export function Desk(props: {
   const [askFolded, setAskFolded] = createSignal(false);
   const rest = createMemo(() => props.plan.items.filter((i) => !ask(i)));
 
+  /** The places that a file-type section's files go to, most files first. Declared before `blocks`, which runs at once and calls it. */
+  const placesOf = (items: PlanItem[]) => {
+    const c = new Map<string, number>();
+    for (const i of items) c.set(drawerOf(i), (c.get(drawerOf(i)) ?? 0) + 1);
+    return [...c].sort((a, b) => b[1] - a[1]).flatMap(([key, n]) => (drawer(key) ? [{ drawer: drawer(key) as Drawer, n }] : []));
+  };
   const blocks = createMemo((): Block[] => {
     const cmp = SORTS[sort()];
     const hits = rest().filter((i) => matches(i, query()));
@@ -175,11 +181,6 @@ export function Desk(props: {
       return items ? [{ key: d.key, drawer: d, items: items.sort(cmp), small: isHidden(d.key) }] : [];
     });
   });
-  const placesOf = (items: PlanItem[]) => {
-    const c = new Map<string, number>();
-    for (const i of items) c.set(drawerOf(i), (c.get(drawerOf(i)) ?? 0) + 1);
-    return [...c].sort((a, b) => b[1] - a[1]).flatMap(([key, n]) => (drawer(key) ? [{ drawer: drawer(key) as Drawer, n }] : []));
-  };
   const blockOf = (key: string) => blocks().find((b) => b.key === key);
   const found = () => asks().length + blocks().reduce((s, b) => s + b.items.length, 0);
 
