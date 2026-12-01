@@ -134,9 +134,18 @@ function PlanView(props: { plan: Plan; places: PlaceInfo[]; onChange: (plan: Pla
     say(before.length === 1 ? `${basename(before[0]?.file ?? "")}: undone` : `${plural(before.length, "file")}: undone`);
   };
   const rename = async (item: PlanItem, name: string | null) => {
-    const ok = await call(() => api.plans.retarget({ planId: plan().id, files: [item.file], target: { name } }));
+    const before = [stateOf(item)];
+    const undoable = item.status === "pending" || item.status === "skipped";
+    // The server can change the name (the extension stays, some characters can't be in a name): show the name it kept.
+    let kept = name;
+    const ok = await call(async () => {
+      const p = await api.plans.retarget({ planId: plan().id, files: [item.file], target: { name } });
+      const now = p.items.find((i) => i.file === item.file);
+      if (now) kept = nameOf(now);
+      return p;
+    });
     if (ok) {
-      say(name ? `Renamed to ${name}` : `${basename(item.file)} keeps its name`);
+      say(name ? `Renamed to ${kept}` : `${basename(item.file)} keeps its name`, undoable ? () => void restore(before) : undefined);
       desk?.flash(item.file);
     }
     return ok;
@@ -381,6 +390,8 @@ function PlanView(props: { plan: Plan; places: PlaceInfo[]; onChange: (plan: Pla
               <span>Go</span>
               <kbd>C</kbd>
               <span>Change</span>
+              <kbd>R</kbd>
+              <span>Rename</span>
               <kbd>⇧</kbd>
               <span>Select</span>
             </span>

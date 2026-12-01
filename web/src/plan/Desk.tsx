@@ -14,6 +14,7 @@ import {
   TRASH,
   type View,
   askOf,
+  canRename,
   clashText,
   drawerOf,
   fileKind,
@@ -31,6 +32,7 @@ import {
   targetOf,
   tint,
 } from "./model";
+import { NameEdit } from "./NameEdit";
 
 /** What the desk asks the page to do. Each resolves to false when the server refused it. */
 export interface DeskActions {
@@ -111,6 +113,8 @@ export function Desk(props: {
   const [cabHeight, setCabHeight] = createSignal(600);
   const [wide, setWide] = createSignal(true);
   const [flash, setFlash] = createSignal<string>();
+  /** The file whose name is being typed in its row. */
+  const [editing, setEditing] = createSignal<string>();
 
   const drawerByKey = createMemo(() => new Map(props.drawers.map((d) => [d.key, d])));
   const drawer = (key: string) => drawerByKey().get(key);
@@ -415,6 +419,21 @@ export function Desk(props: {
     addEventListener("pointerup", up);
   };
 
+  /** Type a new name in the file's row. */
+  const startRename = (item: PlanItem) => {
+    if (props.editable && !props.busy && canRename(item)) setEditing(item.file);
+  };
+  /** Editing ends. Keyboard users get the row back, unless they clicked somewhere else. */
+  const endRename = () => {
+    const file = editing();
+    setEditing(undefined);
+    requestAnimationFrame(() => {
+      if (file && (!document.activeElement || document.activeElement === document.body)) list.querySelector<HTMLElement>(`[data-file="${CSS.escape(file)}"]`)?.focus({ preventScroll: true });
+    });
+  };
+  /** The name field shows only while the plan can change. */
+  const isEditing = (item: PlanItem) => editing() === item.file && props.editable && !flowing();
+
   const onKeyDown = (e: KeyboardEvent) => {
     if (flowing()) return;
     const t = e.target as HTMLElement;
@@ -434,6 +453,9 @@ export function Desk(props: {
     if (e.key === "c" || e.key === "C" || e.key === "Enter") {
       e.preventDefault();
       pickAt(item, t);
+    } else if ((e.key === "r" || e.key === "R" || e.key === "F2") && canRename(item)) {
+      e.preventDefault();
+      startRename(item);
     } else if (e.key === " " && t.matches(".frow")) {
       e.preventDefault();
       anchor = item.file;
@@ -584,7 +606,9 @@ export function Desk(props: {
         aria-label={`${nameOf(item())}: ${d()?.name ?? ""}${props.selected.has(item().file) ? ", selected" : ""}`}
       >
         <FileIcon name={nameOf(item())} />
-        <b title={item().newName ? `Renamed from ${where()}` : where()}>{hl(nameOf(item()))}</b>
+        <Show when={isEditing(item())} fallback={<b title={item().newName ? `Renamed from ${where()}` : where()}>{hl(nameOf(item()))}</b>}>
+          <NameEdit item={item()} onRename={props.actions.rename} onClose={endRename} />
+        </Show>
         <span class="why">{why()}</span>
         <span class="meta">
           <Show when={otherWarnings().length}>
@@ -609,10 +633,17 @@ export function Desk(props: {
           <Show when={!props.editable}>
             <DoneState item={item()} busy={props.busy} onPutBack={() => props.actions.putBack(item())} />
           </Show>
-          <Show when={props.editable}>
-            <button type="button" class="mv" tabindex="-1" title="Change where this file goes" onClick={(e) => pickAt(item(), e.currentTarget.closest(".frow") as Element)}>
-              Change…
-            </button>
+          <Show when={props.editable && !isEditing(item())}>
+            <span class="acts">
+              <Show when={canRename(item())}>
+                <button type="button" tabindex="-1" title="Give this file a new name (R)" onClick={() => startRename(item())}>
+                  Rename
+                </button>
+              </Show>
+              <button type="button" tabindex="-1" title="Change where this file goes (C)" onClick={(e) => pickAt(item(), e.currentTarget.closest(".frow") as Element)}>
+                Change…
+              </button>
+            </span>
           </Show>
         </span>
       </div>
@@ -754,6 +785,9 @@ export function Desk(props: {
               busy={props.busy}
               onMove={props.actions.move}
               onRename={props.actions.rename}
+              editing={(item) => isEditing(item)}
+              onEdit={startRename}
+              onEndEdit={endRename}
               onPick={(item, el) => pickAt(item, el)}
               source={basename(props.plan.source)}
               folded={askFolded() && !query()}
@@ -952,7 +986,11 @@ function AskStrip(props: {
   trash: TrashStatus;
   busy: boolean;
   onMove: (files: PlanItem[], key: string) => Promise<boolean>;
-  onRename: (item: PlanItem, name: string) => Promise<boolean>;
+  onRename: (item: PlanItem, name: string | null) => Promise<boolean>;
+  /** The file's name is being typed in its row. */
+  editing: (item: PlanItem) => boolean;
+  onEdit: (item: PlanItem) => void;
+  onEndEdit: () => void;
   onPick: (item: PlanItem, el: Element) => void;
   /** The source folder's name. */
   source: string;
@@ -1011,7 +1049,9 @@ function AskStrip(props: {
                 <FileIcon name={nameOf(item)} />
                 <span class="t">
                   <b>
-                    <span class="nm">{props.hl(nameOf(item))}</span>
+                    <Show when={props.editing(item)} fallback={<span class="nm">{props.hl(nameOf(item))}</span>}>
+                      <NameEdit item={item} onRename={props.onRename} onClose={props.onEndEdit} />
+                    </Show>
                     <Show when={BADGE[kind()]}>
                       <em class={`badge-${kind()}`}>{item.status === "failed" ? "failed" : BADGE[kind()]}</em>
                     </Show>
@@ -1027,6 +1067,7 @@ function AskStrip(props: {
                     <Show when={sameContent(item) && props.trash.enabled}>
                       <Chip k={TRASH} text="Delete this copy" onClick={() => void props.onMove([item], TRASH)} />
                     </Show>
+                    <Chip k={target()} text="Rename…" title="Give it a name that is free there" onClick={() => props.onEdit(item)} />
                     <Chip k={KEEP} title={`Don't move it: it stays in ${props.source}`} onClick={() => void props.onMove([item], KEEP)} />
                   </Show>
                   <Show when={open()}>
