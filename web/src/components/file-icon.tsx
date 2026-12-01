@@ -1,6 +1,6 @@
 import type { JSX } from "solid-js";
 
-type Kind = "pdf" | "image" | "video" | "audio" | "archive" | "sheet" | "doc" | "code" | "other";
+export type Kind = "pdf" | "image" | "video" | "audio" | "archive" | "sheet" | "doc" | "code" | "other";
 
 const KINDS: Record<Exclude<Kind, "other">, string[]> = {
   pdf: ["pdf"],
@@ -41,9 +41,12 @@ const GLYPHS: Record<Kind, () => JSX.Element> = {
   other: () => <></>,
 };
 
+/** The kind of a file, from its extension. */
+export const fileKind = (name: string): Kind => BY_EXTENSION.get(/\.([^.]+)$/.exec(name)?.[1]?.toLowerCase() ?? "") ?? "other";
+
 /** A small page icon for a file, with a color and a sign for its kind (from the extension). */
 export function FileIcon(props: { name: string }) {
-  const kind = (): Kind => BY_EXTENSION.get(/\.([^.]+)$/.exec(props.name)?.[1]?.toLowerCase() ?? "") ?? "other";
+  const kind = (): Kind => fileKind(props.name);
   return (
     <svg class={`file-icon ${kind()}`} viewBox="0 0 20 24" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
       <path class="page" d="M5.5 1.5H12l5 5V20a2.5 2.5 0 0 1-2.5 2.5h-9A2.5 2.5 0 0 1 3 20V4a2.5 2.5 0 0 1 2.5-2.5z" />

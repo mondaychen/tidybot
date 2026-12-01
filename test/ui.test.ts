@@ -11,7 +11,7 @@ import { addPlace } from "../src/store/places.js";
 import { ORPCError, createORPCClient } from "@orpc/client";
 import { RPCLink } from "@orpc/client/fetch";
 import type { ContractRouterClient } from "@orpc/contract";
-import type { contract } from "../src/ui/contract.js";
+import type { PlanItem, contract } from "../src/ui/contract.js";
 import { DEFAULT_PORT, type UiServer, startUiServer } from "../src/ui/server.js";
 import { onPlatform, sandbox, write } from "./helpers.js";
 
@@ -198,6 +198,49 @@ describe("ui methods", () => {
     expect(undone.undone).toHaveLength(1);
     expect(fs.existsSync(notes)).toBe(true);
     expect((await api.status()).undoableMoves).toBe(0);
+  });
+
+  it("answers the questions that the plan page asks, and keeps both files of an unanswered clash", async () => {
+    const taxes = path.join(root, "taxes");
+    write(path.join(dl, "w2.pdf"), "this year's W-2");
+    write(path.join(taxes, "w2.pdf"), "last year's W-2");
+    write(path.join(dl, "receipt.pdf"), "a new receipt");
+    write(path.join(taxes, "receipt.pdf"), "an old receipt");
+    write(path.join(dl, "notes.txt"), "packing list");
+    write(path.join(dl, "sketch.txt"), "floor plan");
+    addPlace({ name: "Taxes", path: taxes, rule: "tax forms" });
+    addPlace({ name: "Home", path: path.join(root, "home"), rule: "home" });
+    const proposed = await propose(
+      [
+        { file: "w2.pdf", place: "Taxes" },
+        { file: "receipt.pdf", place: "Taxes" },
+        { file: "notes.txt", place: "Home", confidence: 0.4 },
+        { file: "sketch.txt", place: null, reason: "no place fits" },
+      ],
+      { source: dl },
+    );
+    const item = (p: { items: PlanItem[] }, name: string) => p.items.find((i) => i.file === path.join(dl, name));
+    expect(proposed.items.filter((i) => i.warnings?.some((w) => w.startsWith("conflict:")))).toHaveLength(2);
+    expect(item(proposed, "sketch.txt")).toMatchObject({ status: "skipped", note: "agent found no matching place" });
+
+    // "Keep both": a new name with a number. The clash is gone.
+    let plan = await api.plans.retarget({ planId: proposed.id, files: [path.join(dl, "w2.pdf")], target: { name: "w2 (1)" } });
+    expect(item(plan, "w2.pdf")).toMatchObject({ newName: "w2 (1).pdf", status: "pending", note: "edited by user" });
+    expect(item(plan, "w2.pdf")?.warnings).toBeUndefined();
+    // A guess, confirmed: the same place again. The user's note replaces the agent's doubt.
+    plan = await api.plans.retarget({ planId: proposed.id, files: [path.join(dl, "notes.txt")], target: { place: "Home" } });
+    expect(item(plan, "notes.txt")).toMatchObject({ place: "Home", status: "pending", note: "edited by user" });
+    // "Leave it" for a file with no place.
+    plan = await api.plans.skip({ planId: proposed.id, files: [path.join(dl, "sketch.txt")] });
+    expect(item(plan, "sketch.txt")).toMatchObject({ status: "skipped", note: "skipped by user" });
+    expect(plan.counts.attention).toBe(1);
+
+    // The clash that nobody answered: the page applies with "rename", so both receipts stay.
+    const { result } = await api.plans.apply({ planId: proposed.id, onConflict: "rename" });
+    expect(result.failed).toEqual([]);
+    expect(fs.readFileSync(path.join(taxes, "receipt.pdf"), "utf8")).toBe("an old receipt");
+    expect(fs.readFileSync(path.join(taxes, "receipt (1).pdf"), "utf8")).toBe("a new receipt");
+    expect(fs.readFileSync(path.join(taxes, "w2 (1).pdf"), "utf8")).toBe("this year's W-2");
   });
 
   it("reopens an undone plan as a new plan, and links the two", async () => {

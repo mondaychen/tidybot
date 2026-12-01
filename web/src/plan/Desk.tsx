@@ -1,0 +1,1084 @@
+import type { PlaceInfo, Plan, PlanItem, TrashStatus } from "@contract";
+import { type JSX, For, Show, createEffect, createMemo, createSignal, on, onCleanup, onMount } from "solid-js";
+import { FileIcon } from "../components/file-icon";
+import { basename, plural, relative } from "../format";
+import {
+  type Ask,
+  type Drawer,
+  KEEP,
+  KIND_NAMES,
+  PEEK,
+  type Sort,
+  SORTS,
+  TRASH,
+  type View,
+  askOf,
+  clashText,
+  drawerOf,
+  fileKind,
+  hueOfKey,
+  firstRows,
+  isMine,
+  isUndecided,
+  loadView,
+  matches,
+  nameOf,
+  numbered,
+  paint,
+  sameContent,
+  saveView,
+  targetOf,
+  tint,
+} from "./model";
+
+/** What the desk asks the page to do. Each resolves to false when the server refused it. */
+export interface DeskActions {
+  /** Send files to a drawer (a place, a folder, the trash, or "keep"). */
+  move: (files: PlanItem[], key: string) => Promise<boolean>;
+  rename: (item: PlanItem, name: string | null) => Promise<boolean>;
+  putBack: (item: PlanItem) => void;
+  /** Open the picker for these files. */
+  pick: (files: PlanItem[], at: { x: number; y: number }) => void;
+}
+
+/** What the page can ask the desk to do. */
+export interface DeskHandle {
+  /** The files fly to their drawers. Resolves when they are there. */
+  flow: () => Promise<void>;
+  focusFind: () => void;
+  /** Show where a changed file is now: scroll to it and make it glow. */
+  flash: (file: string) => void;
+  /** Stop the files flying, and show the plan as it is (apply failed). */
+  settle: () => void;
+}
+
+interface Block {
+  key: string;
+  /** In the place view: the drawer. Otherwise a section (a file type, or all files). */
+  drawer?: Drawer;
+  title?: string;
+  /** All matching files of the block, in order. */
+  items: PlanItem[];
+  /** The places of a section, biggest first. */
+  to?: { drawer: Drawer; n: number }[];
+  small?: boolean;
+}
+
+const MIN_DRAWER = 26;
+const MAX_DRAWER = 64;
+
+export function Desk(props: {
+  plan: Plan;
+  places: PlaceInfo[];
+  drawers: Drawer[];
+  /** False for an applied or discarded plan: nothing can change. */
+  editable: boolean;
+  busy: boolean;
+  trash: TrashStatus;
+  selected: ReadonlySet<string>;
+  onSelect: (files: string[], mode: "toggle" | "add" | "only") => void;
+  /** Drawer keys used just now, newest first. Small drawers that were used stay in view. */
+  recent: string[];
+  actions: DeskActions;
+  ref: (handle: DeskHandle) => void;
+  /** Shown over the desk (the end card). */
+  overlay?: JSX.Element;
+}) {
+  let desk!: HTMLDivElement;
+  let list!: HTMLDivElement;
+  let cab!: HTMLElement;
+  let src!: HTMLElement;
+  let find!: HTMLInputElement;
+
+  const saved = loadView();
+  const [view, setView] = createSignal<View>(saved.view);
+  const [sort, setSort] = createSignal<Sort>(saved.sort);
+  createEffect(() => saveView({ view: view(), sort: sort() }));
+
+  const [q, setQ] = createSignal("");
+  const query = () => q().trim().toLowerCase();
+  /** How many rows each group shows, after "show more". */
+  const [shown, setShown] = createSignal<Record<string, number>>({});
+  const [lit, setLit] = createSignal<ReadonlySet<string>>(new Set());
+  const [hoverRow, setHoverRow] = createSignal<HTMLElement>();
+  /** The light comes from one file, not from a drawer. In a list not grouped by place, it then lights only that file. */
+  const [fromFile, setFromFile] = createSignal(false);
+  const oneFile = () => view() !== "place" && fromFile();
+  const [flowing, setFlowing] = createSignal(false);
+  /** Drawer counts while files fly in. */
+  const [ticks, setTicks] = createSignal<Record<string, number>>();
+  const [cabHeight, setCabHeight] = createSignal(600);
+  const [wide, setWide] = createSignal(true);
+  const [flash, setFlash] = createSignal<string>();
+
+  const drawerByKey = createMemo(() => new Map(props.drawers.map((d) => [d.key, d])));
+  const drawer = (key: string) => drawerByKey().get(key);
+  /** A drawer's color, also for a place that this plan doesn't use yet. */
+  const colorOf = (key: string) => drawer(key) ?? { hue: hueOfKey(key, props.places) };
+  const ask = (i: PlanItem): Ask | null => (props.editable ? askOf(i) : null);
+
+  // ---------------------------------------------------------------- the cabinet
+
+  /** Places not used by this plan: a place to drop files that go somewhere new. */
+  const otherPlaces = () => props.places.filter((p) => !drawer(`place:${p.name}`));
+  const fit = createMemo(() => {
+    const k = props.drawers.length;
+    const gap = k > 12 ? 4 : 6;
+    const avail = cabHeight() - 24 - 26 - (otherPlaces().length && props.editable ? 40 + gap : 0);
+    const room = wide() ? Math.max(3, Math.floor(avail / (MIN_DRAWER + gap))) : Infinity;
+    let shownDrawers = props.drawers;
+    let hidden: Drawer[] = [];
+    if (k > room) {
+      const keep = new Set(
+        [...props.drawers]
+          .sort((a, b) => Number(props.recent.includes(b.key)) - Number(props.recent.includes(a.key)) || b.count - a.count)
+          .slice(0, room - 1)
+          .map((d) => d.key),
+      );
+      shownDrawers = props.drawers.filter((d) => keep.has(d.key));
+      hidden = props.drawers.filter((d) => !keep.has(d.key));
+    }
+    const rows = shownDrawers.length + (hidden.length ? 1 : 0);
+    const height = Math.max(MIN_DRAWER, Math.min(MAX_DRAWER, Math.floor((avail - gap * rows) / Math.max(1, rows))));
+    return { shown: shownDrawers, hidden, gap, height };
+  });
+  const isHidden = (key: string) => fit().hidden.some((d) => d.key === key);
+  /** The drawer element that holds a key: its own, or the one for small places. */
+  const drawerEl = (key: string) => cab.querySelector<HTMLElement>(`.dr[data-key="${CSS.escape(isHidden(key) ? "_small" : key)}"]`);
+
+  // ---------------------------------------------------------------- the list
+
+  /** Problems and clashes first, then files with no place (the agent gave those to you), then guesses. */
+  const ASK_ORDER: Record<Ask, number> = { problem: 0, clash: 1, none: 2, guess: 3 };
+  const asks = createMemo(() =>
+    props.plan.items.filter((i) => ask(i) && matches(i, query())).sort((a, b) => ASK_ORDER[ask(a) as Ask] - ASK_ORDER[ask(b) as Ask]),
+  );
+  const askCount = () => props.plan.items.filter((i) => ask(i)).length;
+  /** "Your call" folded to its heading. Find opens it, so its matches show. */
+  const [askFolded, setAskFolded] = createSignal(false);
+  const rest = createMemo(() => props.plan.items.filter((i) => !ask(i)));
+
+  /** The places that a file-type section's files go to, most files first. Declared before `blocks`, which runs at once and calls it. */
+  const placesOf = (items: PlanItem[]) => {
+    const c = new Map<string, number>();
+    for (const i of items) c.set(drawerOf(i), (c.get(drawerOf(i)) ?? 0) + 1);
+    return [...c].sort((a, b) => b[1] - a[1]).flatMap(([key, n]) => (drawer(key) ? [{ drawer: drawer(key) as Drawer, n }] : []));
+  };
+  const blocks = createMemo((): Block[] => {
+    const cmp = SORTS[sort()];
+    const hits = rest().filter((i) => matches(i, query()));
+    if (view() === "none") return hits.length ? [{ key: "all", items: [...hits].sort(cmp) }] : [];
+    if (view() === "type") {
+      const by = new Map<string, PlanItem[]>();
+      for (const i of hits) by.set(fileKind(nameOf(i)), [...(by.get(fileKind(nameOf(i))) ?? []), i]);
+      return [...by]
+        .sort((a, b) => b[1].length - a[1].length)
+        .map(([kind, items]) => ({ key: `kind:${kind}`, title: KIND_NAMES[kind as keyof typeof KIND_NAMES], items: items.sort(cmp), to: placesOf(items) }));
+    }
+    const by = new Map<string, PlanItem[]>();
+    for (const i of hits) by.set(drawerOf(i), [...(by.get(drawerOf(i)) ?? []), i]);
+    // Places in a shared drawer come last, under one line that says why.
+    const order = [...fit().shown, ...fit().hidden];
+    return order.flatMap((d) => {
+      const items = by.get(d.key);
+      return items ? [{ key: d.key, drawer: d, items: items.sort(cmp), small: isHidden(d.key) }] : [];
+    });
+  });
+  const blockOf = (key: string) => blocks().find((b) => b.key === key);
+  const found = () => asks().length + blocks().reduce((s, b) => s + b.items.length, 0);
+
+  /** How many rows a block shows now. */
+  const limit = (b: Block) => {
+    const opts = view() === "none" ? { find: !!query(), first: PEEK.none } : { find: !!query() };
+    return Math.min(b.items.length, shown()[b.key] ?? firstRows(b.items.length, opts));
+  };
+  const step = () => (view() === "none" ? PEEK.noneStep : PEEK.step);
+  const showMore = (b: Block) => setShown({ ...shown(), [b.key]: limit(b) + step() });
+
+  const changeView = (v: View) => {
+    setView(v);
+    setShown({});
+    list.scrollTop = 0;
+  };
+  createEffect(on(query, () => (list.scrollTop = 0), { defer: true }));
+
+  // ---------------------------------------------------------------- chutes
+
+  interface Route {
+    key: string;
+    /** The drawer it goes to: its color, and lit with it. */
+    to: string;
+    d: string;
+    n: number;
+    /** `ask`: a dashed chute for an ask with a default; `undecided`: a dotted one for an ask without. */
+    kind: "tube" | "ask" | "undecided";
+    off: boolean;
+  }
+  const [routes, setRoutes] = createSignal<Route[]>([]);
+  const [below, setBelow] = createSignal(0);
+  const ends = () => {
+    const s = desk.getBoundingClientRect();
+    return { s, x0: src.getBoundingClientRect().right - s.left, x1: cab.getBoundingClientRect().left - s.left };
+  };
+  const path = (x0: number, x1: number, y0: number, y1: number) => {
+    const dx = (x1 - x0) * 0.5;
+    return `M${x0 + 10} ${y0} C${x0 + dx} ${y0}, ${x1 - dx} ${y1}, ${x1} ${y1}`;
+  };
+  const yOf = (el: Element, top: number) => {
+    const r = el.getBoundingClientRect();
+    return r.top - top + r.height / 2;
+  };
+
+  function measure() {
+    if (!wide() || !desk) return setRoutes([]);
+    const { s, x0, x1 } = ends();
+    const L = list.getBoundingClientRect();
+    const lo = L.top - s.top + 6;
+    const hi = L.bottom - s.top - 6;
+    // A drawer scrolled out of the cabinet gets its chute at the cabinet's edge.
+    const C = cab.getBoundingClientRect();
+    const out: Route[] = [];
+    const add = (el: Element, to: string, n: number, kind: Route["kind"], hover = false) => {
+      const target = drawerEl(to);
+      if (!target) return;
+      const y = yOf(el, s.top);
+      const y1 = Math.max(C.top - s.top + 14, Math.min(C.bottom - s.top - 14, yOf(target, s.top)));
+      const off = y < lo || y > hi;
+      if (hover && off) return;
+      // A block out of view keeps a stub at its drawer.
+      const d = off ? `M${x1 - 40} ${y1} L${x1} ${y1}` : path(x0, x1, y, y1);
+      out.push({ key: hover ? "_hover" : kind === "tube" ? to : `ask:${(el as HTMLElement).dataset.file}`, to, d, n, kind, off });
+    };
+    if (view() === "place") for (const el of list.querySelectorAll<HTMLElement>(".blk[data-key]")) add(el, el.dataset.key ?? "", blockOf(el.dataset.key ?? "")?.items.length ?? 1, "tube");
+    const h = hoverRow();
+    if (view() !== "place" && h?.isConnected && !flowing()) add(h, h.dataset.key ?? "", 1, "tube", true);
+    for (const el of list.querySelectorAll<HTMLElement>(".askrow[data-key]")) add(el, el.dataset.key ?? "", 1, el.classList.contains("undecided") ? "undecided" : "ask");
+    setRoutes(out);
+    setBelow(view() === "place" ? [...list.querySelectorAll(".blk[data-key]")].filter((el) => el.getBoundingClientRect().top > L.bottom - 20).length : 0);
+  }
+  let frame = 0;
+  const remeasure = () => {
+    cancelAnimationFrame(frame);
+    frame = requestAnimationFrame(measure);
+  };
+  createEffect(on([blocks, asks, shown, fit, hoverRow, flowing, askFolded], remeasure));
+
+  onMount(() => {
+    const ro = new ResizeObserver(() => {
+      setWide(desk.clientWidth >= 860);
+      setCabHeight(cab.clientHeight);
+      remeasure();
+    });
+    ro.observe(desk);
+    ro.observe(cab);
+    onCleanup(() => ro.disconnect());
+    props.ref({ flow, focusFind: () => find.focus(), flash: showFlash, settle });
+  });
+  onCleanup(() => cancelAnimationFrame(frame));
+
+  /** A chute's width grows with the number of files, slowly. */
+  const width = (n: number) => 3 + 2.6 * Math.log2(n + 1);
+
+  // ---------------------------------------------------------------- highlight
+
+  /** Light the drawers with these keys, their chutes and their files. `file`: the light comes from one file. */
+  const light = (keys: string[] | null, file = false) => {
+    setFromFile(file);
+    setLit(new Set(keys ?? []));
+  };
+  let dragging = false;
+  const onPointerOver = (e: PointerEvent) => {
+    if (dragging || flowing()) return;
+    const t = e.target as HTMLElement;
+    const sel = view() === "place" ? ".blk[data-key], .askrow[data-key], .dr[data-key]" : ".frow[data-key], .askrow[data-key], .dr[data-key]";
+    const el = t.closest<HTMLElement>(sel);
+    const row = el?.matches(".frow") ? el : undefined;
+    if (row !== hoverRow()) setHoverRow(row);
+    const key = el?.dataset.key;
+    light(!key || key === "_all" ? null : key === "_small" ? fit().hidden.map((d) => d.key) : [key], !!el && !el.matches(".dr"));
+  };
+  const onPointerLeave = () => {
+    if (dragging) return;
+    light(null);
+    setHoverRow(undefined);
+  };
+
+  /** Scroll the list to a drawer's files and light them. */
+  const goTo = (key: string) => {
+    const sel = `[data-key="${CSS.escape(key)}"]`;
+    const el = list.querySelector(`.blk${sel}`) ?? list.querySelector(`.frow${sel}`) ?? list.querySelector(`.askrow${sel}`);
+    el?.scrollIntoView({ block: "start", behavior: "smooth" });
+    setTimeout(() => light([key]), 300);
+  };
+  const [smallMenu, setSmallMenu] = createSignal<{ x: number; y: number }>();
+
+  // ---------------------------------------------------------------- rows: click, select, drag, keys
+
+  /** The files a row stands for: the selection when the row is in it, else the row's file. */
+  const filesFor = (item: PlanItem) => (props.selected.has(item.file) ? props.plan.items.filter((i) => props.selected.has(i.file)) : [item]);
+  let anchor: string | undefined;
+  const visibleFiles = () => [...list.querySelectorAll<HTMLElement>("[data-file]")].map((el) => el.dataset.file ?? "");
+
+  const pickAt = (item: PlanItem, el: Element, dx = 0) => {
+    const r = el.getBoundingClientRect();
+    props.actions.pick(filesFor(item), { x: r.right - 320 + dx, y: r.bottom + 4 });
+  };
+
+  const rowClick = (item: PlanItem, e: MouseEvent, el: HTMLElement) => {
+    if (!props.editable) return;
+    if (e.metaKey || e.ctrlKey) {
+      anchor = item.file;
+      return props.onSelect([item.file], "toggle");
+    }
+    if (e.shiftKey && anchor) {
+      const files = visibleFiles();
+      const [a, b] = [files.indexOf(anchor), files.indexOf(item.file)].sort((x, y) => x - y);
+      if (a !== undefined && b !== undefined && a >= 0) return props.onSelect(files.slice(a, b + 1), "add");
+    }
+    anchor = item.file;
+    pickAt(item, el);
+  };
+
+  const byFile = createMemo(() => new Map(props.plan.items.map((i) => [i.file, i])));
+  /** A finger on a row: a tap opens the picker, a swipe scrolls. Only a mouse or a pen drags. */
+  let touched: HTMLElement | undefined;
+  const onClick = (e: MouseEvent) => {
+    const el = touched;
+    touched = undefined;
+    const item = el?.contains(e.target as Node) && !(e.target as HTMLElement).closest("button") ? byFile().get(el.dataset.file ?? "") : undefined;
+    if (el && item) rowClick(item, e, el);
+  };
+  const onPointerDown = (e: PointerEvent) => {
+    if (!props.editable || props.busy || flowing() || e.button !== 0) return;
+    const t = e.target as HTMLElement;
+    if (t.closest("button, input, select, a")) return;
+    const rowEl = t.closest<HTMLElement>(".frow[data-file], .askrow[data-file]");
+    const item = rowEl ? byFile().get(rowEl.dataset.file ?? "") : undefined;
+    if (!rowEl || !item) return;
+    if (e.pointerType === "touch") {
+      touched = rowEl.matches(".frow") ? rowEl : undefined;
+      return;
+    }
+    const files = filesFor(item);
+    const sx = e.clientX;
+    const sy = e.clientY;
+    let ghost: HTMLElement | undefined;
+    let over: string | undefined;
+    const targetAt = (x: number, y: number) => {
+      const hit = (el: Element) => {
+        const r = el.getBoundingClientRect();
+        return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+      };
+      for (const d of cab.querySelectorAll<HTMLElement>(".dr[data-key]")) if (hit(d)) return d.dataset.key;
+      if (view() === "place") for (const b of list.querySelectorAll<HTMLElement>(".blk[data-key]")) if (hit(b)) return b.dataset.key;
+      return undefined;
+    };
+    const setOver = (key: string | undefined) => {
+      over = key;
+      for (const el of desk.querySelectorAll(".drop")) el.classList.remove("drop");
+      if (key) for (const el of desk.querySelectorAll(`[data-key="${CSS.escape(key)}"]:is(.dr, .blk)`)) el.classList.add("drop");
+    };
+    const move = (ev: PointerEvent) => {
+      if (!ghost) {
+        if (Math.hypot(ev.clientX - sx, ev.clientY - sy) < 5) return;
+        dragging = true;
+        light(null);
+        ghost = document.createElement("div");
+        ghost.className = "ghost place";
+        paint(ghost, colorOf(drawerOf(item)));
+        ghost.textContent = files.length === 1 ? nameOf(item) : plural(files.length, "file");
+        document.body.append(ghost);
+      }
+      ghost.style.left = `${ev.clientX + 12}px`;
+      ghost.style.top = `${ev.clientY - 14}px`;
+      const key = targetAt(ev.clientX, ev.clientY);
+      if (key !== over) setOver(key);
+    };
+    const up = (ev: PointerEvent) => {
+      removeEventListener("pointermove", move);
+      removeEventListener("pointerup", up);
+      if (!ghost) return rowEl.matches(".frow") && rowClick(item, ev, rowEl);
+      ghost.remove();
+      dragging = false;
+      const key = over;
+      setOver(undefined);
+      if (!key) return;
+      if (key === "_all" || key === "_small") return props.actions.pick(files, { x: ev.clientX - 330, y: ev.clientY - 160 });
+      void props.actions.move(files, key);
+    };
+    addEventListener("pointermove", move);
+    addEventListener("pointerup", up);
+  };
+
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (flowing()) return;
+    const t = e.target as HTMLElement;
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      const all = [...list.querySelectorAll<HTMLElement>("[data-nav]")];
+      const i = all.indexOf(t.closest<HTMLElement>("[data-nav]") as HTMLElement);
+      if (i < 0) return;
+      e.preventDefault();
+      if (e.key === "ArrowUp" && i === 0) return find.focus();
+      const next = all[Math.max(0, Math.min(all.length - 1, i + (e.key === "ArrowDown" ? 1 : -1)))];
+      next?.focus({ preventScroll: true });
+      next?.scrollIntoView({ block: "nearest" });
+      return;
+    }
+    const item = t.dataset.file ? byFile().get(t.dataset.file) : undefined;
+    if (!item || !props.editable || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.key === "c" || e.key === "C" || e.key === "Enter") {
+      e.preventDefault();
+      pickAt(item, t);
+    } else if (e.key === " " && t.matches(".frow")) {
+      e.preventDefault();
+      anchor = item.file;
+      props.onSelect([item.file], "toggle");
+    }
+  };
+
+  onMount(() => {
+    const slash = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement;
+      if (e.key !== "/" || t.closest("input, textarea, select, [contenteditable]") || flowing()) return;
+      e.preventDefault();
+      find.focus();
+      find.select();
+    };
+    addEventListener("keydown", slash);
+    onCleanup(() => removeEventListener("keydown", slash));
+  });
+
+  /** Show where a changed file is now: scroll to it and make it glow. */
+  const showFlash = (file: string) => {
+    setFlash(file);
+    requestAnimationFrame(() => list.querySelector(`[data-file="${CSS.escape(file)}"]`)?.scrollIntoView({ block: "nearest", behavior: "smooth" }));
+    setTimeout(() => setFlash((f) => (f === file ? undefined : f)), 1100);
+  };
+
+  // ---------------------------------------------------------------- apply: files fly to their drawers
+
+  const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  /** Counts the flows; `settle` starts a new count, so a flow that is still running stops. */
+  let run = 0;
+  async function flow() {
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches || !wide()) return;
+    const me = ++run;
+    const stopped = () => me !== run;
+    setQ("");
+    setFlowing(true);
+    light(null);
+    list.scrollTo({ top: 0 });
+    await wait(80);
+    measure();
+    const { s, x0, x1 } = ends();
+    const L = list.getBoundingClientRect();
+    const mid = (L.top + L.bottom) / 2 - s.top;
+    const moving = props.drawers.filter((d) => d.key !== KEEP && d.count > 0);
+    // In the place view each block has its chute. Otherwise a chute starts at the first file you see.
+    const flows = moving.map((d) => {
+      const rows = [...list.querySelectorAll<HTMLElement>(`.frow[data-key="${CSS.escape(d.key)}"]`)];
+      const first = rows.find((r) => {
+        const b = r.getBoundingClientRect();
+        return b.top >= L.top && b.bottom <= L.bottom;
+      });
+      const blk = list.querySelector<HTMLElement>(`.blk[data-key="${CSS.escape(d.key)}"]`);
+      const y = blk ? Math.max(L.top - s.top + 6, Math.min(L.bottom - s.top - 6, yOf(blk, s.top))) : first ? yOf(first, s.top) : mid;
+      const target = drawerEl(d.key);
+      return { d, path: path(x0, x1, y, target ? yOf(target, s.top) : mid), rows: blk ? [...blk.querySelectorAll<HTMLElement>(".frow, .morerow")] : rows.slice(0, 30), target };
+    });
+    // Drawers that get files count up from zero. The files that stay are already there.
+    setTicks(Object.fromEntries(moving.map((d) => [isHidden(d.key) ? "_small" : d.key, 0])));
+    const gap = Math.min(140, 2400 / Math.max(1, flows.length));
+    await Promise.all(
+      flows.map(async (f, i) => {
+        await wait(i * gap);
+        if (stopped()) return;
+        f.rows.forEach((row, j) => row.animate([{ opacity: 1, transform: "none" }, { opacity: 0.2, transform: "translateX(28px)" }], { duration: 380, delay: 120 + j * 90, fill: "forwards" }));
+        const k = Math.max(2, Math.min(12, Math.round(Math.log2(f.d.count + 1) * 2)));
+        const pellets = Array.from({ length: k }, (_, j) => {
+          const p = document.createElement("div");
+          p.className = "pel place";
+          paint(p, f.d);
+          p.style.offsetPath = `path("${f.path}")`;
+          desk.append(p);
+          return p
+            .animate([{ offsetDistance: "0%", transform: "scale(.6)" }, { offsetDistance: "100%", transform: "scale(1)" }], { duration: 720, delay: j * 60, easing: "cubic-bezier(.5,0,.6,1)", fill: "forwards" })
+            .finished.then(() => p.remove());
+        });
+        await wait(720);
+        if (stopped()) return;
+        f.target?.animate([{ transform: "none" }, { transform: "translateX(10px) scaleY(.94)" }, { transform: "none" }], { duration: 320 + k * 60, easing: "cubic-bezier(.3,1.6,.5,1)" });
+        tick(isHidden(f.d.key) ? "_small" : f.d.key, f.d.count, 300 + k * 60);
+        await Promise.all(pellets);
+      }),
+    );
+    await wait(250);
+  }
+  /** Count a drawer up to `add` more files. */
+  function tick(key: string, add: number, ms: number) {
+    const from = ticks()?.[key] ?? 0;
+    const t0 = performance.now();
+    const step = (t: number) => {
+      const k = Math.min(1, (t - t0) / ms);
+      setTicks((all) => ({ ...all, [key]: Math.round(from + add * (1 - (1 - k) ** 3)) }));
+      if (k < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  }
+  function settle() {
+    run++;
+    setFlowing(false);
+    setTicks(undefined);
+    for (const a of desk.getAnimations({ subtree: true })) a.cancel();
+    for (const p of desk.querySelectorAll(".pel")) p.remove();
+  }
+  // A new plan (after apply, or a reload) shows its own numbers again.
+  createEffect(on(() => props.plan.state, settle, { defer: true }));
+
+  // ---------------------------------------------------------------- parts
+
+  const hl = (s: string | undefined): JSX.Element => {
+    const text = s ?? "";
+    const needle = query();
+    if (!needle) return text;
+    const lo = text.toLowerCase();
+    const out: JSX.Element[] = [];
+    let i = 0;
+    let j = lo.indexOf(needle);
+    while (j >= 0) {
+      out.push(text.slice(i, j), <mark>{text.slice(j, j + needle.length)}</mark>);
+      i = j + needle.length;
+      j = lo.indexOf(needle, i);
+    }
+    out.push(text.slice(i));
+    return out;
+  };
+
+  const Row = (rp: { item: PlanItem }) => {
+    const item = () => rp.item;
+    const key = () => drawerOf(item());
+    const d = () => drawer(key());
+    const byRow = () => view() !== "place";
+    const why = (): JSX.Element => {
+      const i = item();
+      if (i.status === "failed" || i.status === "invalid") return <span class="warn">⚠ {i.note}</span>;
+      if (query() && i.newName && basename(i.file).toLowerCase().includes(query())) return <span class="was">was {hl(basename(i.file))}</span>;
+      return hl(i.reason ?? (i.status === "skipped" ? i.note : ""));
+    };
+    const where = () => relative(item().file, props.plan.source);
+    const otherWarnings = () => (item().warnings ?? []).filter((w) => !w.startsWith("conflict:"));
+    return (
+      <div
+        class="frow"
+        classList={{ place: byRow(), lit: byRow() && lit().has(key()) && (!oneFile() || hoverRow()?.dataset.file === item().file), sel: props.selected.has(item().file), glow: flash() === item().file, done: !props.editable }}
+        style={byRow() ? tint(d()) : undefined}
+        tabindex="0"
+        data-nav
+        data-file={item().file}
+        data-key={byRow() ? key() : undefined}
+        aria-label={`${nameOf(item())}: ${d()?.name ?? ""}${props.selected.has(item().file) ? ", selected" : ""}`}
+      >
+        <FileIcon name={nameOf(item())} />
+        <b title={item().newName ? `Renamed from ${where()}` : where()}>{hl(nameOf(item()))}</b>
+        <span class="why">{why()}</span>
+        <span class="meta">
+          <Show when={otherWarnings().length}>
+            <span class="warn" title={otherWarnings().join("\n")}>
+              ⚠
+            </span>
+          </Show>
+          <Show when={isMine(item()) && props.editable}>
+            <span class="mine">You</span>
+          </Show>
+          <Show when={!isMine(item()) && item().newName}>
+            <span class="rn" title={`Renamed from ${basename(item().file)}`}>
+              renamed
+            </span>
+          </Show>
+          <Show when={byRow()}>
+            <span class="to-chip place" style={tint(d())}>
+              <i />
+              {d()?.name}
+            </span>
+          </Show>
+          <Show when={!props.editable}>
+            <DoneState item={item()} busy={props.busy} onPutBack={() => props.actions.putBack(item())} />
+          </Show>
+          <Show when={props.editable}>
+            <button type="button" class="mv" tabindex="-1" title="Change where this file goes" onClick={(e) => pickAt(item(), e.currentTarget.closest(".frow") as Element)}>
+              Change…
+            </button>
+          </Show>
+        </span>
+      </div>
+    );
+  };
+
+  const BlockView = (bp: { k: string }) => {
+    const b = () => blockOf(bp.k);
+    return (
+      <Show when={b()}>
+        {(blk) => (
+          <>
+            <Show when={blk().small && blocks().find((x) => x.small)?.key === blk().key}>
+              <div class="blk-sep">
+                <span>{plural(fit().hidden.length, "small place")}</span> They have few files, so they share one drawer
+              </div>
+            </Show>
+            <div
+              class="blk"
+              classList={{ place: !!blk().drawer, sec: !blk().drawer, bare: !blk().drawer && !blk().title, lit: !!blk().drawer && lit().has(blk().key) }}
+              style={blk().drawer ? tint(blk().drawer) : undefined}
+              data-key={blk().drawer ? blk().key : undefined}
+            >
+              <Show when={blk().drawer}>
+                {(d) => (
+                  <div class="blk-name" classList={{ always: !!blk().small }}>
+                    {d().name}
+                    <small>{d().path}</small>
+                    <span class="n">{blk().items.length}</span>
+                  </div>
+                )}
+              </Show>
+              <Show when={blk().title}>
+                <div class="sec-head">
+                  <b>{blk().title}</b>
+                  <span class="n">{blk().items.length}</span>
+                  <span class="sec-to">
+                    <For each={blk().to?.slice(0, 3)}>
+                      {(t) => (
+                        <span class="to-chip place" style={tint(t.drawer)}>
+                          <i />
+                          {t.drawer.name} <small>{t.n}</small>
+                        </span>
+                      )}
+                    </For>
+                    <Show when={(blk().to?.length ?? 0) > 3}>
+                      <span class="more-p">+{(blk().to?.length ?? 0) - 3}</span>
+                    </Show>
+                  </span>
+                </div>
+              </Show>
+              <For each={blk().items.slice(0, limit(blk()))}>{(item) => <Row item={item} />}</For>
+              <Show when={blk().items.length > limit(blk())}>
+                <button type="button" class="morerow" data-nav onClick={() => showMore(blk())}>
+                  {plural(blk().items.length - limit(blk()), "more file")}
+                  {blk().items.length - limit(blk()) > step() ? ` · show ${step()}` : ""}
+                </button>
+              </Show>
+            </div>
+          </>
+        )}
+      </Show>
+    );
+  };
+
+  return (
+    <div
+      ref={desk}
+      class="desk"
+      classList={{ flowing: flowing(), narrow: !wide(), done: !props.editable }}
+      onPointerOver={onPointerOver}
+      onPointerLeave={onPointerLeave}
+    >
+      <section ref={src} class="pane src" aria-label={`Files from ${basename(props.plan.source)}`}>
+        <div class="src-head">
+          <h2>From {basename(props.plan.source)}</h2>
+          <span class="info">{query() ? (found() ? plural(found(), "file matches", "files match") : "No match") : plural(props.plan.items.length, "file")}</span>
+          <label class="find">
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+              <circle cx="7" cy="7" r="4.8" />
+              <path d="m10.6 10.6 3.4 3.4" />
+            </svg>
+            <input
+              ref={find}
+              type="search"
+              placeholder="Find a file"
+              aria-label="Find a file in this plan"
+              autocomplete="off"
+              spellcheck={false}
+              value={q()}
+              onInput={(e) => setQ(e.currentTarget.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Escape") {
+                  setQ("");
+                  find.blur();
+                } else if (e.key === "ArrowDown") {
+                  e.preventDefault();
+                  list.querySelector<HTMLElement>("[data-nav]")?.focus();
+                }
+              }}
+            />
+            <kbd>/</kbd>
+            <button type="button" class="clear" aria-label="Clear" onClick={() => (setQ(""), find.focus())}>
+              ×
+            </button>
+          </label>
+        </div>
+        <div class="viewbar" role="toolbar" aria-label="How to show the files">
+          <span class="vb-l" id="group-by">
+            Group by
+          </span>
+          <div class="segc" role="radiogroup" aria-labelledby="group-by">
+            <For each={[["place", "Place"], ["type", "File type"], ["none", "None"]] as const}>
+              {([v, label]) => (
+                <button type="button" role="radio" aria-checked={view() === v} disabled={flowing()} onClick={() => changeView(v)}>
+                  {label}
+                </button>
+              )}
+            </For>
+          </div>
+          <label class="vb-sort">
+            <span class="vb-l">Sort</span>
+            <select aria-label="Sort files" value={sort()} onChange={(e) => (setSort(e.currentTarget.value as Sort), setShown({}))}>
+              <option value="look">Worth a look first</option>
+              <option value="name">Name</option>
+              <option value="type">File type</option>
+            </select>
+          </label>
+        </div>
+        <div ref={list} class="list" classList={{ dim: lit().size > 0 && !oneFile(), byrow: view() !== "place" }} onScroll={remeasure} onPointerDown={onPointerDown} onClick={onClick} onKeyDown={onKeyDown}>
+          <Show when={asks().length}>
+            <AskStrip
+              items={asks()}
+              finding={!!query()}
+              lit={lit()}
+              hl={hl}
+              recent={props.recent}
+              drawer={drawer}
+              colorOf={colorOf}
+              trash={props.trash}
+              busy={props.busy}
+              onMove={props.actions.move}
+              onRename={props.actions.rename}
+              onPick={(item, el) => pickAt(item, el)}
+              source={basename(props.plan.source)}
+              folded={askFolded() && !query()}
+              onFold={() => setAskFolded(!askFolded())}
+            />
+          </Show>
+          <Show when={props.editable && !query() && !askCount() && !flowing() && props.plan.items.length}>
+            <div class="sure-note">
+              <span>
+                <b>{props.plan.items.some(isMine) ? "You answered every question." : "The agent is sure about every file."}</b> Look through the places, or tidy up.
+              </span>
+            </div>
+          </Show>
+          <For each={blocks().map((b) => b.key)}>{(k) => <BlockView k={k} />}</For>
+          <Show when={query() && !found()}>
+            <div class="empty">
+              <b>No file matches “{q().trim()}”.</b>Find looks at file names, new names and the agent's reasons.
+            </div>
+          </Show>
+          <Show when={below() > 0}>
+            <button type="button" class="below" tabindex="-1" onClick={() => list.scrollBy({ top: list.clientHeight * 0.8, behavior: "smooth" })}>
+              ↓ {plural(below(), "more place")} below
+            </button>
+          </Show>
+        </div>
+      </section>
+
+      <svg class="chutes" classList={{ dim: lit().size > 0 }} aria-hidden="true">
+        <For each={routes()}>
+          {(r) => (
+            <g class="place" classList={{ off: r.off, lit: lit().has(r.to) }} style={tint(colorOf(r.to))}>
+              <Show when={r.kind === "tube"} fallback={<path class={r.kind} d={r.d} />}>
+                <path class="tube" d={r.d} stroke-width={width(r.n) + 6} />
+                <path class="core" d={r.d} stroke-width={Math.max(2, width(r.n) * 0.34)} />
+              </Show>
+            </g>
+          )}
+        </For>
+      </svg>
+
+      <section ref={cab} class="pane cab" onScroll={remeasure} classList={{ tight: fit().height < 42, dim: !!query() }} style={{ "--gap": `${fit().gap}px`, "--dh": `${fit().height}px` }} aria-label="Where the files go">
+        <div class="cab-head">
+          <span>{props.editable ? "Drawers in this plan" : props.plan.discarded ? "Where the files would go" : "Where the files are"}</span>
+          <span>{props.drawers.length}</span>
+        </div>
+        <For each={fit().shown}>
+          {(d) => (
+            <button
+              type="button"
+              class="dr place"
+              classList={{ lit: lit().has(d.key), hit: !query() || hasHit(d.key) }}
+              style={tint(d)}
+              data-key={d.key}
+              title={d.undecided ? `${d.path}\n${plural(d.count - d.undecided, "file")} stay on purpose. ${plural(d.undecided, "file")} stay because nobody decided yet.` : d.path}
+              onClick={() => goTo(d.key)}
+            >
+              <span class="pl">
+                <b>{d.name}</b>
+                <Show when={d.undecided} fallback={<span>{d.path}</span>}>
+                  <span class="sub-undecided">
+                    <em>{d.undecided} not decided</em> · {d.path}
+                  </span>
+                </Show>
+              </span>
+              <span class="cnt">
+                {(ticks()?.[d.key] ?? d.count).toLocaleString()}
+                <small>{d.count === 1 ? "file" : "files"}</small>
+              </span>
+              <span class="hd" />
+            </button>
+          )}
+        </For>
+        <Show when={fit().hidden.length}>
+          <button
+            type="button"
+            class="dr more"
+            classList={{ lit: fit().hidden.some((d) => lit().has(d.key)), hit: !query() || fit().hidden.some((d) => hasHit(d.key)) }}
+            style={{ "--pc": "var(--faint)", "--tabs": tabs(fit().hidden) }}
+            data-key="_small"
+            title="Places with few files in this plan. Click to see them."
+            onClick={(e) => {
+              const r = e.currentTarget.getBoundingClientRect();
+              setSmallMenu({ x: r.left - 312, y: r.top });
+            }}
+          >
+            <span class="pl">
+              <b>
+                {plural(fit().hidden.length, "small place")}
+                <small>{fit().hidden.map((d) => d.name).join(", ")}</small>
+              </b>
+            </span>
+            <span class="cnt">
+              {(ticks()?._small ?? fit().hidden.reduce((s, d) => s + d.count, 0)).toLocaleString()}
+              <small>files</small>
+            </span>
+            <span class="hd" />
+          </button>
+        </Show>
+        <Show when={props.editable && otherPlaces().length}>
+          <div class="dr all" data-key="_all" style={{ "--tabs": tabs(otherPlaces().map((p) => colorOf(`place:${p.name}`))) }} title="Your places that this plan doesn't use. Drop files here to send them to one of them.">
+            <span class="pl">
+              <b>
+                Other places<small>not in this plan</small>
+              </b>
+            </span>
+            <span class="cnt">{otherPlaces().length}</span>
+            <span class="hd" />
+          </div>
+        </Show>
+      </section>
+
+      <Show when={smallMenu()}>
+        {(at) => (
+          <SmallPlaces
+            at={at()}
+            drawers={fit().hidden}
+            onGo={(key) => {
+              setSmallMenu(undefined);
+              goTo(key);
+            }}
+            onLight={(key) => light([key])}
+            onClose={() => setSmallMenu(undefined)}
+          />
+        )}
+      </Show>
+      {props.overlay}
+    </div>
+  );
+
+  function hasHit(key: string) {
+    return props.plan.items.some((i) => drawerOf(i) === key && matches(i, query()));
+  }
+}
+
+/** Stripes in the colors of some places, for a drawer that stands for many. */
+function tabs(ds: { hue: number | null }[]): string {
+  return ds
+    .slice(0, 8)
+    .map((d, i) => `${d.hue == null ? "var(--faint)" : `oklch(var(--place-l) var(--place-c) ${d.hue})`} ${i * 5}px ${i * 5 + 5}px`)
+    .join(",");
+}
+
+/** The drawer that an unanswered question sends the file to. */
+export function askTarget(item: PlanItem): string {
+  const a = askOf(item);
+  if (a === "guess" || a === "clash") return drawerOf(item);
+  return KEEP;
+}
+
+/** What happened to a file of an applied plan, and a way to put it back. */
+function DoneState(props: { item: PlanItem; busy: boolean; onPutBack: () => void }) {
+  return (
+    <Show
+      when={props.item.undo === "available"}
+      fallback={
+        <span class="state">
+          {props.item.undo === "putBack"
+            ? "put back"
+            : props.item.undo === "systemTrash"
+              ? "in the system Trash"
+              : props.item.undo === "forgotten"
+                ? "can't be put back"
+                : props.item.status === "pending"
+                  ? "not moved"
+                  : ""}
+        </span>
+      }
+    >
+      <button type="button" class="mv" disabled={props.busy} title="Put this file back where it was" onClick={() => props.onPutBack()}>
+        Put back
+      </button>
+    </Show>
+  );
+}
+
+/**
+ * Files that need your call, one line each. The choice with a ring is what tidybot does when you
+ * don't answer. A file with no place, or one that can't move, has no ring: nobody decided, and it
+ * stays only because nothing happens to it. "Leave it" is a decision, like the other answers.
+ * A dashed chute goes from each to its drawer; a dotted one when nothing is decided.
+ */
+function AskStrip(props: {
+  items: PlanItem[];
+  /** Find is on: show every match. */
+  finding: boolean;
+  lit: ReadonlySet<string>;
+  hl: (s: string | undefined) => JSX.Element;
+  recent: string[];
+  drawer: (key: string) => Drawer | undefined;
+  colorOf: (key: string) => { hue: number | null };
+  trash: TrashStatus;
+  busy: boolean;
+  onMove: (files: PlanItem[], key: string) => Promise<boolean>;
+  onRename: (item: PlanItem, name: string) => Promise<boolean>;
+  onPick: (item: PlanItem, el: Element) => void;
+  /** The source folder's name. */
+  source: string;
+  /** Only the heading shows. */
+  folded: boolean;
+  onFold: () => void;
+}) {
+  const BADGE: Record<Ask, string> = { guess: "", none: "no place fits", clash: "same name", problem: "can't move" };
+  const label = (key: string) => (key === KEEP ? "Leave it" : key === TRASH ? "Delete" : (props.drawer(key)?.name ?? (key.startsWith("place:") ? key.slice(6) : basename(key.slice(5)))));
+  const total = () => props.items.length;
+  const someUndecided = () => props.items.some((i) => isUndecided(askOf(i)));
+  const someRing = () => props.items.some((i) => !isUndecided(askOf(i)));
+  // A long list of questions shows its first lines, like a long place.
+  const [all, setAll] = createSignal(false);
+  const shown = () => (all() || props.finding || total() <= ASK_PEEK + 2 ? props.items : props.items.slice(0, ASK_PEEK));
+  return (
+    <div class="ask">
+      <button type="button" class="ask-head" aria-expanded={!props.folded} title={props.folded ? "Show the files that need your call" : "Hide the files that need your call"} onClick={() => props.onFold()}>
+        <svg class="chevron" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="m3.5 1.5 3.5 3.5-3.5 3.5" />
+        </svg>
+        <b>Your call · {total()}</b>
+        <span>
+          {someRing() && someUndecided()
+            ? "A ring marks what happens if you don't answer. Others stay for now."
+            : someRing()
+              ? "A ring marks what happens if you don't answer"
+              : "If you don't answer, they stay for now"}
+        </span>
+      </button>
+      <Show when={!props.folded}>
+        <For each={shown()}>
+          {(item) => {
+            const kind = () => askOf(item) as Ask;
+            const open = () => isUndecided(kind());
+            const target = () => askTarget(item);
+            const why = () =>
+              kind() === "clash" ? clashText(item) : kind() === "problem" ? item.note : (item.reason ?? (kind() === "none" ? "The agent found no place for it." : ""));
+            /** A place used just now, as a second answer. */
+            const suggestion = () => props.recent.find((k) => k !== target() && k !== KEEP);
+            const Chip = (c: { k: string; text?: string; dflt?: boolean; title?: string; onClick: () => void }) => (
+              <button type="button" class="ans place" classList={{ dflt: !!c.dflt }} style={tint(props.colorOf(c.k))} title={c.title ?? (c.dflt ? "Used if you don't answer" : undefined)} disabled={props.busy} onClick={() => c.onClick()}>
+                {c.text ?? label(c.k)}
+              </button>
+            );
+            return (
+              <div
+                class="askrow place"
+                classList={{ lit: props.lit.has(target()), undecided: open(), [`k-${kind()}`]: true }}
+                style={tint(props.colorOf(target()))}
+                tabindex="0"
+                data-nav
+                data-file={item.file}
+                data-key={target()}
+                title="Drag to a drawer, or pick"
+              >
+                <FileIcon name={nameOf(item)} />
+                <span class="t">
+                  <b>
+                    <span class="nm">{props.hl(nameOf(item))}</span>
+                    <Show when={BADGE[kind()]}>
+                      <em class={`badge-${kind()}`}>{item.status === "failed" ? "failed" : BADGE[kind()]}</em>
+                    </Show>
+                  </b>
+                  <span title={why()}>{props.hl(why())}</span>
+                </span>
+                <span class="opts">
+                  <Show when={kind() === "guess"}>
+                    <Chip k={target()} dflt onClick={() => void props.onMove([item], target())} />
+                  </Show>
+                  <Show when={kind() === "clash"}>
+                    <Chip k={target()} text="Keep both" dflt title={`Used if you don't answer: the file gets a number, as in “${numbered(nameOf(item))}”`} onClick={() => void props.onRename(item, numbered(nameOf(item)))} />
+                    <Show when={sameContent(item) && props.trash.enabled}>
+                      <Chip k={TRASH} text="Delete this copy" onClick={() => void props.onMove([item], TRASH)} />
+                    </Show>
+                    <Chip k={KEEP} title={`Don't move it: it stays in ${props.source}`} onClick={() => void props.onMove([item], KEEP)} />
+                  </Show>
+                  <Show when={open()}>
+                    <span class="undecided" title="Nobody decided about this file yet. It stays where it is until you choose.">
+                      Stays for now
+                    </span>
+                    <Chip k={KEEP} title={`Decide to keep it in ${props.source}. It leaves this list.`} onClick={() => void props.onMove([item], KEEP)} />
+                    <Show when={item.status === "failed" && targetOf(item) !== KEEP}>
+                      <Chip k={targetOf(item)} text="Try again" title={`Move it to ${label(targetOf(item))} again`} onClick={() => void props.onMove([item], targetOf(item))} />
+                    </Show>
+                  </Show>
+                  <Show when={kind() !== "clash" && suggestion()}>{(k) => <Chip k={k()} title="You used it just now" onClick={() => void props.onMove([item], k())} />}</Show>
+                  <button type="button" class="ans other" aria-label="Another place" title="Another place" disabled={props.busy} onClick={(e) => props.onPick(item, e.currentTarget)}>
+                    …
+                  </button>
+                </span>
+              </div>
+            );
+          }}
+        </For>
+        <Show when={shown().length < total()}>
+          <button type="button" class="morerow" data-nav style={{ "--pc": "var(--warn-fill)" }} onClick={() => setAll(true)}>
+            {total() - shown().length} more need your call
+          </button>
+        </Show>
+      </Show>
+    </div>
+  );
+}
+
+/** Questions shown at first when there are many. */
+const ASK_PEEK = 6;
+
+/** The places in the drawer for small places. */
+function SmallPlaces(props: { at: { x: number; y: number }; drawers: Drawer[]; onGo: (key: string) => void; onLight: (key: string) => void; onClose: () => void }) {
+  let el!: HTMLDivElement;
+  const outside = (e: PointerEvent) => !el.contains(e.target as Node) && props.onClose();
+  onMount(() => {
+    // Keep the whole menu in the window.
+    const r = el.getBoundingClientRect();
+    el.style.left = `${Math.max(12, Math.min(props.at.x, innerWidth - r.width - 12))}px`;
+    el.style.top = `${Math.max(12, Math.min(props.at.y - r.height / 2, innerHeight - r.height - 12))}px`;
+    setTimeout(() => addEventListener("pointerdown", outside), 0);
+  });
+  onCleanup(() => removeEventListener("pointerdown", outside));
+  return (
+    <div ref={el} class="picker" role="dialog" aria-label="Small places" style={{ left: `${props.at.x}px`, top: `${props.at.y}px` }}>
+      <div class="pk-head">{plural(props.drawers.length, "place")} with few files</div>
+      <div class="pk-list">
+        <For each={props.drawers}>
+          {(d) => (
+            <button type="button" class="pk-opt place" style={tint(d)} onClick={() => props.onGo(d.key)} onPointerOver={() => props.onLight(d.key)}>
+              <i />
+              <span>{d.name}</span>
+              <small>{d.count}</small>
+            </button>
+          )}
+        </For>
+      </div>
+    </div>
+  );
+}
