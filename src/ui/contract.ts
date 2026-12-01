@@ -282,6 +282,18 @@ export type PlanTarget = z.infer<typeof PlanTargetSchema>;
 
 const PlaceSchema = z.object({ name: z.string(), path: z.string(), rule: z.string() });
 
+/** An open item as it was before a change, to undo the change (see `restoreItems`). */
+const ItemStateSchema = z.object({
+  file: z.string().min(1),
+  place: z.string().min(1).nullable(),
+  destination: z.string().min(1).nullable(),
+  delete: z.boolean().optional(),
+  newName: z.string().min(1).optional(),
+  status: z.enum(["pending", "skipped"]),
+  note: z.string().max(500).optional(),
+});
+export type ItemState = z.infer<typeof ItemStateSchema>;
+
 // ---------------------------------------------------------------- procedures
 
 export const contract = {
@@ -292,6 +304,8 @@ export const contract = {
     get: oc.input(z.object({ id: planId })).output(type<Plan>()),
     retarget: oc.input(z.object({ planId, files, target: PlanTargetSchema })).output(type<Plan>()),
     skip: oc.input(z.object({ planId, files })).output(type<Plan>()),
+    /** Undo a change: put items back as they were, without marking them as the user's decision. */
+    restore: oc.input(z.object({ planId, items: z.array(ItemStateSchema).min(1) })).output(type<Plan>()),
     discard: oc.input(z.object({ planId })).output(type<Plan>()),
     reopen: oc.input(z.object({ planId })).output(type<{ plan: Plan; left: LeftOut[] }>()),
     preview: oc.input(z.object({ planId })).output(type<ApplyPreview>()),

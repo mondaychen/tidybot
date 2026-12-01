@@ -281,6 +281,32 @@ export function skip(plan: Plan, file: string): PlanItem {
   return item;
 }
 
+/** What a change to an open item can set: what `restoreItems` puts back to undo it. */
+export type ItemState = Pick<PlanItem, "file" | "place" | "destination" | "delete" | "newName" | "note"> & { status: "pending" | "skipped" };
+
+/**
+ * Undo a change to items of an open plan: put back each item's target, name, status and note as
+ * they were. Unlike `retarget` and `skip`, this doesn't mark the items as the user's decision, so an
+ * item that needed the user's call needs it again. All or nothing, like `retargetAll`.
+ */
+export function restoreItems(plan: Plan, states: ItemState[]): PlanItem[] {
+  const config = states.some((s) => s.newName) ? loadConfig() : undefined;
+  const draft: Plan = structuredClone(plan);
+  for (const s of states) {
+    const item = findItem(draft, s.file);
+    item.place = s.place;
+    item.destination = s.destination === null ? null : resolvePath(s.destination);
+    item.delete = s.delete || undefined;
+    item.newName = s.newName ? sanitizeName(s.newName, item.file, config) : undefined;
+    item.status = s.status;
+    item.note = s.note;
+  }
+  plan.items = draft.items;
+  refreshWarnings(plan);
+  savePlan(plan);
+  return states.map((s) => findItem(plan, s.file));
+}
+
 /**
  * A file of a reopened plan that is not back where it was, so the new plan leaves it out.
  * `stillMoved`: it is at `at`. `undoId` is the history entry that puts it back; without one, undo

@@ -1,4 +1,4 @@
-import type { ApplyPreview, ApplyResult, PlaceInfo, Plan, PlanContext, PlanItem } from "@contract";
+import type { ApplyPreview, ApplyResult, ItemState, PlaceInfo, Plan, PlanContext, PlanItem } from "@contract";
 import { useParams } from "@solidjs/router";
 import { For, Show, createEffect, createMemo, createProjection, createSignal, onSettled, refresh } from "solid-js";
 import { api } from "../api";
@@ -9,7 +9,7 @@ import { ConfirmButton, ErrorText, Loaded, PathText, createAction, errorMessage 
 import { basename, countsText, dateTime, describeTrash, isDone, listing, planStatus, plural, relative, when } from "../format";
 import { Desk, type DeskHandle } from "../plan/Desk";
 import { type PickAt, Picker } from "../plan/Picker";
-import { type Drawer, KEEP, TRASH, askOf, drawerOf, drawers, isMine, isUndecided, moveTo, nameOf, targetOf, tint } from "../plan/model";
+import { type Drawer, KEEP, TRASH, askOf, drawerOf, drawers, isMine, isUndecided, moveTo, nameOf, tint } from "../plan/model";
 import "../plan/plan.css";
 
 export function PlanPage() {
@@ -33,12 +33,16 @@ export function PlanPage() {
   return <Loaded value={plan()}>{(p) => <PlanView plan={p()} places={places().places} onChange={updated} onReload={reload} />}</Loaded>;
 }
 
-/** What a file was before a change, to undo it. */
-interface Before {
-  item: PlanItem;
-  key: string;
-  newName?: string;
-}
+/** What a file was before a change, to undo it. Copied, because the plan's items change in place. */
+const stateOf = (item: PlanItem): ItemState => ({
+  file: item.file,
+  place: item.place,
+  destination: item.destination,
+  delete: item.delete,
+  newName: item.newName,
+  status: item.status === "skipped" ? "skipped" : "pending",
+  note: item.note,
+});
 
 function PlanView(props: { plan: Plan; places: PlaceInfo[]; onChange: (plan: Plan) => void; onReload: () => void }) {
   const app = useApp();
@@ -112,7 +116,7 @@ function PlanView(props: { plan: Plan; places: PlaceInfo[]; onChange: (plan: Pla
 
   const move = async (items: PlanItem[], key: string): Promise<boolean> => {
     if (!items.length) return true;
-    const before: Before[] = items.map((item) => ({ item, key: item.status === "pending" ? targetOf(item) : KEEP, newName: item.newName }));
+    const before = items.map(stateOf);
     const undoable = items.every((i) => i.status === "pending" || i.status === "skipped");
     const files = items.map((i) => i.file);
     if (!(await call(() => send(files, key)))) return false;
@@ -123,20 +127,11 @@ function PlanView(props: { plan: Plan; places: PlaceInfo[]; onChange: (plan: Pla
     if (items.length === 1) desk?.flash(files[0] as string);
     return true;
   };
-  /** Undo a change: send each file back to where the plan had it. */
-  const restore = async (before: Before[]) => {
+  /** Undo a change: each file gets back where it went, its name, and whether it needs your call. */
+  const restore = async (before: ItemState[]) => {
     setToast(undefined);
-    const byKey = new Map<string, Before[]>();
-    for (const b of before) byKey.set(b.key, [...(byKey.get(b.key) ?? []), b]);
-    for (const [key, group] of byKey) {
-      const one = group.length === 1 ? group[0] : undefined;
-      const m = moveTo(key);
-      // Deleting drops the new name, so one file gets its name back too.
-      const name = one && "target" in m && !m.target.delete ? { name: one.newName ?? null } : {};
-      const ok = await call(() => ("skip" in m ? api.plans.skip({ planId: plan().id, files: group.map((b) => b.item.file) }) : api.plans.retarget({ planId: plan().id, files: group.map((b) => b.item.file), target: { ...m.target, ...name } })));
-      if (!ok) return;
-    }
-    say(before.length === 1 ? `${basename(before[0]?.item.file ?? "")}: undone` : `${plural(before.length, "file")}: undone`);
+    if (!(await call(() => api.plans.restore({ planId: plan().id, items: before })))) return;
+    say(before.length === 1 ? `${basename(before[0]?.file ?? "")}: undone` : `${plural(before.length, "file")}: undone`);
   };
   const rename = async (item: PlanItem, name: string | null) => {
     const ok = await call(() => api.plans.retarget({ planId: plan().id, files: [item.file], target: { name } }));

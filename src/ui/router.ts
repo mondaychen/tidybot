@@ -6,7 +6,7 @@ import { implement } from "@orpc/server";
 import { TidyError } from "../errors.js";
 import { applyPlan, compactHistory, forgetMove, selectMoves, undoMoves } from "../mover.js";
 import { projectDir, tidybotHome } from "../paths.js";
-import { openReopenOf, reopenPlan, retargetAll, skip } from "../planner.js";
+import { openReopenOf, reopenPlan, restoreItems, retargetAll, skip } from "../planner.js";
 import { RULES } from "../sensitive.js";
 import { loadAllowances, removeAllowance } from "../store/allowlist.js";
 import {
@@ -158,6 +158,11 @@ export const router = api.router({
     skip: api.plans.skip.handler(({ input }) => {
       const plan = loadPlan(input.planId);
       for (const f of input.files) skip(plan, f);
+      return toPlan(plan);
+    }),
+    restore: api.plans.restore.handler(({ input }) => {
+      const plan = loadPlan(input.planId);
+      restoreItems(plan, input.items);
       return toPlan(plan);
     }),
     discard: api.plans.discard.handler(({ input }) => {
