@@ -1,16 +1,16 @@
 import type { PlaceInfo } from "@contract";
-import { For, Show, createResource, createSignal } from "solid-js";
+import { For, Show, createMemo, createSignal, refresh } from "solid-js";
 import { api } from "../api";
 import { useApp } from "../app-context";
 import { ConfirmButton, ErrorText, Loaded, PathText, createAction } from "../components/ui";
 
 export function PlacesPage() {
   const app = useApp();
-  const [places, { refetch }] = createResource(() => api.places.list());
+  const places = createMemo(() => api.places.list());
   const [editing, setEditing] = createSignal<string>();
   const changed = () => {
     setEditing(undefined);
-    void refetch();
+    void refresh(places);
     app.refreshStatus();
   };
   const update = createAction((name: string, patch: Partial<PlaceInfo>) => api.places.update({ name, patch }), changed);
@@ -20,7 +20,7 @@ export function PlacesPage() {
     <>
       <p class="muted">The folders your files go to. Your agent reads the description of each place to decide what belongs there.</p>
       <AddPlace onAdded={changed} />
-      <Loaded resource={places}>
+      <Loaded value={places()}>
         {(data) => (
           <>
             <Show when={data().places.length} fallback={<p class="empty">No places yet. Add the folders where you keep things, such as Bills or Photos.</p>}>
@@ -34,39 +34,40 @@ export function PlacesPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  <For each={data().places}>
+                  {/* By name: a reload sends new objects for the same places. */}
+                  <For each={data().places} keyed={(p) => p.name}>
                     {(place) => (
                       <Show
-                        when={editing() === place.name}
+                        when={editing() === place().name}
                         fallback={
                           <tr>
-                            <td>{place.name}</td>
+                            <td>{place().name}</td>
                             <td>
-                              <PathText path={place.path} />
+                              <PathText path={place().path} />
                             </td>
-                            <td>{place.rule || <span class="muted">(no description: the agent goes by the name)</span>}</td>
+                            <td>{place().rule || <span class="muted">(no description: the agent goes by the name)</span>}</td>
                             <td class="actions">
-                              <button type="button" onClick={() => setEditing(place.name)}>
+                              <button type="button" onClick={() => setEditing(place().name)}>
                                 Edit
                               </button>
                               <ConfirmButton
                                 label="Remove"
-                                question={`Remove ${place.name}? The folder and its files stay.`}
+                                question={`Remove ${place().name}? The folder and its files stay.`}
                                 confirmLabel="Remove"
                                 disabled={remove.pending()}
-                                onConfirm={() => void remove.run(place.name)}
+                                onConfirm={() => void remove.run(place().name)}
                               />
                             </td>
                           </tr>
                         }
                       >
                         <tr class="editor">
-                          <td colSpan={4}>
+                          <td colspan={4}>
                             <PlaceForm
-                              initial={place}
+                              initial={place()}
                               submitLabel="Save"
                               pending={update.pending()}
-                              onSubmit={(next) => void update.run(place.name, next)}
+                              onSubmit={(next) => void update.run(place().name, next)}
                               onCancel={() => setEditing(undefined)}
                             />
                           </td>
@@ -122,9 +123,9 @@ function AddPlace(props: { onAdded: () => void }) {
 }
 
 function PlaceForm(props: { initial: PlaceInfo; submitLabel: string; pending: boolean; onSubmit: (place: PlaceInfo) => void; onCancel?: () => void }) {
-  const [name, setName] = createSignal(props.initial.name);
-  const [path, setPath] = createSignal(props.initial.path);
-  const [rule, setRule] = createSignal(props.initial.rule);
+  const [name, setName] = createSignal(() => props.initial.name);
+  const [path, setPath] = createSignal(() => props.initial.path);
+  const [rule, setRule] = createSignal(() => props.initial.rule);
   return (
     <form
       class="stack"

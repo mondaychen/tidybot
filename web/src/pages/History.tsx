@@ -1,5 +1,5 @@
 import type { PlanSummary } from "@contract";
-import { For, Show, createMemo, createResource, createSignal } from "solid-js";
+import { For, Show, createMemo, createSignal } from "solid-js";
 import { api } from "../api";
 import { useApp } from "../app-context";
 import { PlanFacts, ReopenPlan, UndoPlan } from "../components/plan-facts";
@@ -17,18 +17,19 @@ const latest = (p: PlanSummary) => p.appliedAt ?? p.createdAt;
  */
 export function HistoryPage() {
   const app = useApp();
-  const [plans] = createResource(
-    () => app.status.latest,
-    () => api.plans.list({ all: true }),
-  );
-  const past = createMemo(() => (plans.latest ?? []).filter((p) => p.state !== "open").sort((a, b) => latest(b).localeCompare(latest(a))));
+  // Reloads when the status changes: after an apply or an undo.
+  const plans = createMemo(() => {
+    app.status();
+    return api.plans.list({ all: true });
+  });
+  const past = createMemo(() => plans().filter((p) => p.state !== "open").sort((a, b) => latest(b).localeCompare(latest(a))));
   const [shown, setShown] = createSignal(PAGE);
 
   return (
     <>
       <h1>History</h1>
       <p class="muted">Plans you applied or discarded, newest first. To put back single files, open the plan.</p>
-      <Loaded resource={plans}>
+      <Loaded value={plans()}>
         {() => (
           <Show when={past().length} fallback={<p class="empty">No past plans yet. When you apply or discard a plan, it shows up here.</p>}>
             {/* By id, so a card (and the result of its undo) stays when the list reloads. */}

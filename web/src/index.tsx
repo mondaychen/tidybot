@@ -1,7 +1,7 @@
-import { A, Navigate, Route, Router, type RouteSectionProps } from "@solidjs/router";
+import { type RouteSectionProps, createRouter, useNavigate } from "@solidjs/router";
 import type { Status } from "@contract";
-import { type Resource, Show, createResource, createSignal, onCleanup, onMount } from "solid-js";
-import { render } from "solid-js/web";
+import { render } from "@solidjs/web";
+import { Show, createSignal, onSettled } from "solid-js";
 import { api, hasToken } from "./api";
 import { AppContext, type AppState } from "./app-context";
 import { ErrorText, errorMessage } from "./components/ui";
@@ -20,50 +20,49 @@ import "./styles.css";
 const STATUS_EVERY_MS = 5000;
 
 function Layout(props: RouteSectionProps) {
+  const [status, setStatus] = createSignal<Status>();
   const [statusError, setStatusError] = createSignal<string>();
-  // A resource with an error throws when it is read, which would stop the whole page. So a failed
-  // call keeps the last status and shows its message above the page.
-  const [loaded, { refetch }] = createResource<Status | undefined>(async (_, info) => {
+  // A failed call keeps the last status and shows its message above the page.
+  const loadStatus = async () => {
     try {
       const next = await api.status();
       setStatusError(undefined);
       // The same object when nothing changed, so lists (and a question that is open) stay as they are.
-      return info.value && JSON.stringify(info.value) === JSON.stringify(next) ? info.value : next;
+      setStatus((last) => (last && JSON.stringify(last) === JSON.stringify(next) ? last : next));
     } catch (err) {
       setStatusError(errorMessage(err));
-      return info.value;
     }
-  });
-  const status = loaded as Resource<Status>;
+  };
 
   // The agent changes plans through the CLI, so look again: every few seconds while the page is
   // visible, and when the user comes back to it.
-  onMount(() => {
+  onSettled(() => {
     const visible = () => document.visibilityState === "visible";
     let timer: ReturnType<typeof setTimeout>;
     const tick = async () => {
-      if (visible()) await refetch();
+      if (visible()) await loadStatus();
       timer = setTimeout(tick, STATUS_EVERY_MS);
     };
+    void loadStatus();
     timer = setTimeout(tick, STATUS_EVERY_MS);
-    const onVisible = () => visible() && void refetch();
+    const onVisible = () => visible() && void loadStatus();
     document.addEventListener("visibilitychange", onVisible);
-    onCleanup(() => {
+    return () => {
       clearTimeout(timer);
       document.removeEventListener("visibilitychange", onVisible);
-    });
+    };
   });
 
   const app: AppState = {
     status,
-    refreshStatus: () => void refetch(),
-    tildify: (p) => tildify(p, status.latest?.userHome ?? ""),
+    refreshStatus: () => void loadStatus(),
+    tildify: (p) => tildify(p, status()?.userHome ?? ""),
   };
-  const openPlans = () => status.latest?.openPlans.length ?? 0;
+  const openPlans = () => status()?.openPlans.length ?? 0;
   // The plan pages belong to "Plans" in the menu.
   const onPlans = () => props.location.pathname === "/" || props.location.pathname.startsWith("/plans/");
   return (
-    <AppContext.Provider value={app}>
+    <AppContext value={app}>
       <div class="app">
         <aside class="sidebar">
           <div class="brand">
@@ -71,7 +70,7 @@ function Layout(props: RouteSectionProps) {
             <span>tidybot</span>
           </div>
           <nav>
-            <A href="/" classList={{ active: onPlans() }} end>
+            <a href="/" class={{ active: onPlans() }}>
               <Icon name="plans" />
               Plans
               <Show when={openPlans()}>
@@ -79,21 +78,21 @@ function Layout(props: RouteSectionProps) {
                   {openPlans()}
                 </span>
               </Show>
-            </A>
-            <A href="/history">
+            </a>
+            <a href="/history">
               <Icon name="history" />
               History
-            </A>
-            <A href="/find">
+            </a>
+            <a href="/find">
               <Icon name="find" />
               Find
-            </A>
-            <A href="/setup">
+            </a>
+            <a href="/setup">
               <Icon name="setup" />
               Setup
-            </A>
+            </a>
           </nav>
-          <Show when={status.latest?.project}>
+          <Show when={status()?.project}>
             {(project) => (
               <div class="muted project" title={project()}>
                 Project <b>{basename(project())}</b>
@@ -102,7 +101,7 @@ function Layout(props: RouteSectionProps) {
           </Show>
         </aside>
         <div class="content">
-          <Show when={(status.latest?.interrupted.length ?? 0) > 0 && props.location.pathname !== "/"}>
+          <Show when={(status()?.interrupted.length ?? 0) > 0 && props.location.pathname !== "/"}>
             <p class="warning">
               Some moves were cut off. Nothing can move or be undone until you check them.{" "}
               <a class="button" href="/">
@@ -113,11 +112,11 @@ function Layout(props: RouteSectionProps) {
           <main>
             <ErrorText error={statusError()} />
             {/* With no status at all, the pages have nothing to show but "Loading…". */}
-            <Show when={!statusError() || status.latest}>{props.children}</Show>
+            <Show when={!statusError() || status()}>{props.children}</Show>
           </main>
         </div>
       </div>
-    </AppContext.Provider>
+    </AppContext>
   );
 }
 
@@ -199,33 +198,48 @@ function NoToken() {
 const root = document.getElementById("app");
 if (!root) throw new Error("#app is missing from index.html");
 
+/** `/setup` shows its first tab. */
+function SetupStart() {
+  useNavigate()("/setup/places", { replace: true });
+  return null;
+}
+
+function NoPage() {
+  return (
+    <p>
+      No such page.{" "}
+      <a class="button" href="/">
+        Back to plans
+      </a>
+    </p>
+  );
+}
+
+const Router = createRouter({
+  routes: [
+    { path: "/", component: HomePage },
+    { path: "/plans/:id", component: PlanPage },
+    { path: "/history", component: HistoryPage },
+    { path: "/find", component: FindPage },
+    {
+      path: "/setup",
+      component: SetupLayout,
+      children: [
+        { path: "/", component: SetupStart },
+        { path: "/places", component: PlacesPage },
+        { path: "/naming", component: RulesPage },
+        { path: "/sensitive", component: SensitivePage },
+        { path: "/more", component: SettingsPage },
+      ],
+    },
+    { path: "*", component: NoPage },
+  ],
+});
+
 render(
   () => (
     <Show when={hasToken()} fallback={<NoToken />}>
-      <Router root={Layout}>
-        <Route path="/" component={HomePage} />
-        <Route path="/plans/:id" component={PlanPage} />
-        <Route path="/history" component={HistoryPage} />
-        <Route path="/find" component={FindPage} />
-        <Route path="/setup" component={SetupLayout}>
-          <Route path="/" component={() => <Navigate href="/setup/places" />} />
-          <Route path="/places" component={PlacesPage} />
-          <Route path="/naming" component={RulesPage} />
-          <Route path="/sensitive" component={SensitivePage} />
-          <Route path="/more" component={SettingsPage} />
-        </Route>
-        <Route
-          path="*"
-          component={() => (
-            <p>
-              No such page.{" "}
-              <a class="button" href="/">
-                Back to plans
-              </a>
-            </p>
-          )}
-        />
-      </Router>
+      <Router>{(props) => <Layout {...props} />}</Router>
     </Show>
   ),
   root,

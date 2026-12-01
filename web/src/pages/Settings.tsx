@@ -1,5 +1,6 @@
 import type { Config, PersonalKind, ScalarKey } from "@contract";
-import { For, type JSX, Show, createEffect, createResource, createSignal, on } from "solid-js";
+import type { JSX } from "@solidjs/web";
+import { For, Show, createMemo, createSignal, refresh } from "solid-js";
 import { api } from "../api";
 import { useApp } from "../app-context";
 import { Collapsible, ConfirmButton, ErrorText, Loaded, ScopePicker, createAction, createFlash, createScope } from "../components/ui";
@@ -92,9 +93,9 @@ function valueText(config: Config, key: ScalarKey): string {
 export function SettingsPage() {
   const app = useApp();
   const [scope, setScope] = createScope();
-  const [config, { refetch }] = createResource(() => api.config.get());
+  const config = createMemo(() => api.config.get());
   const changed = () => {
-    void refetch();
+    void refresh(config);
     app.refreshStatus();
   };
   const set = createAction((key: ScalarKey, value: string) => api.config.set({ key, value, scope: scope() }), changed);
@@ -105,7 +106,7 @@ export function SettingsPage() {
     <>
       <ScopePicker value={scope()} onChange={setScope} />
       <ErrorText error={set.error() ?? unset.error()} />
-      <Loaded resource={config}>
+      <Loaded value={config()}>
         {(data) => (
           <For each={GROUPS}>
             {(group) => (
@@ -138,39 +139,40 @@ export function SettingsPage() {
 
 /** One setting. Switches and checkboxes save at once; text saves with Enter or Save. */
 function SettingRow(props: { setting: Setting; value: string; pending: boolean; onSet: (value: string) => Promise<boolean>; onUnset: () => Promise<boolean> }) {
-  const [draft, setDraft] = createSignal(props.value);
-  const [saved, showSaved] = createFlash(2000);
   // A new value from the server (after a save or a reset) replaces the draft.
-  createEffect(on(() => props.value, setDraft, { defer: true }));
+  const [draft, setDraft] = createSignal(() => props.value);
+  const [saved, showSaved] = createFlash(2000);
   const save = async (value: string) => {
     const ok = await props.onSet(value);
     if (ok) showSaved("Saved");
     return ok;
   };
-  const id = `setting-${props.setting.key}`;
+  /** Switches and checkboxes: show the new value at once (also while it saves), and go back when it fails. */
+  const commit = async (value: string) => {
+    setDraft(value);
+    if (!(await save(value))) setDraft(props.value);
+  };
+  const id = () => `setting-${props.setting.key}`;
 
   const editor = (): JSX.Element => {
     const e = props.setting.editor;
     if (e.kind === "switch") {
       return (
         <input
-          id={id}
+          id={id()}
           type="checkbox"
           class="switch"
-          checked={props.value === "true"}
+          checked={draft() === "true"}
           disabled={props.pending}
-          onChange={async (ev) => {
-            const box = ev.currentTarget;
-            if (!(await save(String(box.checked)))) box.checked = props.value === "true";
-          }}
+          onChange={(ev) => void commit(String(ev.currentTarget.checked))}
         />
       );
     }
     if (e.kind === "personal") {
-      const chosen = () => new Set(props.value === "none" ? [] : props.value.split(","));
+      const chosen = () => new Set(draft() === "none" ? [] : draft().split(","));
       const toggle = (kind: PersonalKind, on: boolean) => {
         const next = PERSONAL.map((p) => p.kind).filter((k) => (k === kind ? on : chosen().has(k)));
-        void save(next.join(",") || "none");
+        void commit(next.join(",") || "none");
       };
       return (
         <div class="checks">
@@ -194,7 +196,7 @@ function SettingRow(props: { setting: Setting; value: string; pending: boolean; 
         }}
       >
         <input
-          id={id}
+          id={id()}
           type={e.kind === "number" ? "number" : "text"}
           min={e.kind === "number" ? 0 : undefined}
           // An empty number would be saved as 0. Use Reset to remove a value.
@@ -216,7 +218,7 @@ function SettingRow(props: { setting: Setting; value: string; pending: boolean; 
 
   return (
     <div class="setting">
-      <label for={id}>{props.setting.label}</label>
+      <label for={id()}>{props.setting.label}</label>
       <div>
         <div class="row tight">
           {editor()}

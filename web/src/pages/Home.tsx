@@ -1,5 +1,5 @@
 import type { PlanSummary } from "@contract";
-import { For, Show, createMemo, createResource } from "solid-js";
+import { For, Loading, Show, createMemo } from "solid-js";
 import { api } from "../api";
 import { useApp } from "../app-context";
 import { PlanFacts, UndoPlan } from "../components/plan-facts";
@@ -11,7 +11,7 @@ import { basename, planStatus } from "../format";
 export function HomePage() {
   const app = useApp();
   return (
-    <Loaded resource={app.status}>
+    <Loaded value={app.status()}>
       {(s) => (
         <>
           <Recovery />
@@ -65,42 +65,45 @@ export function HomePage() {
 function LastApplied() {
   const app = useApp();
   // Reloads when the status changes: after an apply or an undo.
-  const [plans] = createResource(
-    () => app.status.latest,
-    () => api.plans.list({ all: true }),
-  );
+  const plans = createMemo(() => {
+    app.status();
+    return api.plans.list({ all: true });
+  });
   const last = createMemo(() =>
-    (plans.latest ?? []).reduce<PlanSummary | undefined>(
+    plans().reduce<PlanSummary | undefined>(
       (best, p) => (p.appliedAt && (!best?.appliedAt || p.appliedAt > best.appliedAt) ? p : best),
       undefined,
     ),
   );
+  // Its own boundary, so the page shows before the list of plans arrives.
   return (
-    <Show when={last()}>
-      {(p) => (
-        <>
-        <div class="head section-head">
-          <h2>Last applied</h2>
-          <a class="button quiet" href="/history">
-            Show past plans
-          </a>
-        </div>
-        <section class="box">
-          <div class="head">
-            <h2>
-              Tidy {basename(p().source)} <span class="tag">{planStatus(p())}</span>
-            </h2>
-            <a class="button" href={`/plans/${p().id}`}>
-              Details
+    <Loading>
+      <Show when={last()}>
+        {(p) => (
+          <>
+          <div class="head section-head">
+            <h2>Last applied</h2>
+            <a class="button quiet" href="/history">
+              Show past plans
             </a>
           </div>
-          <PlanFacts plan={p()} />
-          <div class="row">
-            <UndoPlan planId={p().id} counts={p().counts} onUndone={app.refreshStatus} />
-          </div>
-        </section>
-        </>
-      )}
-    </Show>
+          <section class="box">
+            <div class="head">
+              <h2>
+                Tidy {basename(p().source)} <span class="tag">{planStatus(p())}</span>
+              </h2>
+              <a class="button" href={`/plans/${p().id}`}>
+                Details
+              </a>
+            </div>
+            <PlanFacts plan={p()} />
+            <div class="row">
+              <UndoPlan planId={p().id} counts={p().counts} onUndone={app.refreshStatus} />
+            </div>
+          </section>
+          </>
+        )}
+      </Show>
+    </Loading>
   );
 }

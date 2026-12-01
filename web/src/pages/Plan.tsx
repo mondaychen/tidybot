@@ -1,7 +1,6 @@
 import type { ApplyPreview, ApplyResult, PlaceInfo, Plan, PlanContext, PlanItem } from "@contract";
 import { useParams } from "@solidjs/router";
-import { type Accessor, For, Show, createEffect, createMemo, createResource, createSignal, on, onCleanup } from "solid-js";
-import { createStore, reconcile } from "solid-js/store";
+import { For, Show, createEffect, createMemo, createProjection, createSignal, onSettled, refresh } from "solid-js";
 import { api } from "../api";
 import { useApp } from "../app-context";
 import { ReopenPlan, UndoPlan } from "../components/plan-facts";
@@ -16,26 +15,22 @@ import "../plan/plan.css";
 export function PlanPage() {
   const params = useParams<{ id: string }>();
   const app = useApp();
-  const [plan, { mutate, refetch }] = createResource(
-    () => params.id,
-    (id) => api.plans.get({ id }),
-  );
-  const [places] = createResource(() => api.places.list());
+  // Writable: a change sends back the new plan, which shows at once.
+  const [plan, setPlan] = createSignal(() => api.plans.get({ id: params.id }));
+  const places = createMemo(() => api.places.list());
 
   /** After a change: show the plan the server sent back, and update the counts in the header. */
   const updated = (p: Plan) => {
-    mutate(p);
+    setPlan(p);
     app.refreshStatus();
   };
   /** After an undo, which changes the history but not the plan file: get the plan's new counts. */
   const reload = () => {
-    void refetch();
+    void refresh(plan);
     app.refreshStatus();
   };
 
-  return (
-    <Loaded resource={plan}>{(p) => <PlanView plan={p} places={places.latest?.places ?? []} onChange={updated} onReload={reload} />}</Loaded>
-  );
+  return <Loaded value={plan()}>{(p) => <PlanView plan={p()} places={places().places} onChange={updated} onReload={reload} />}</Loaded>;
 }
 
 /** What a file was before a change, to undo it. */
@@ -45,12 +40,11 @@ interface Before {
   newName?: string;
 }
 
-function PlanView(props: { plan: Accessor<Plan>; places: PlaceInfo[]; onChange: (plan: Plan) => void; onReload: () => void }) {
+function PlanView(props: { plan: Plan; places: PlaceInfo[]; onChange: (plan: Plan) => void; onReload: () => void }) {
   const app = useApp();
   // A store matched by file keeps each row when the plan reloads.
-  const [state, setState] = createStore<{ plan: Plan }>({ plan: structuredClone(props.plan()) });
-  createEffect(() => setState("plan", reconcile(props.plan(), { key: "file" })));
-  const plan = () => state.plan;
+  const state = createProjection(() => structuredClone(props.plan), null, { key: "file" });
+  const plan = () => state;
   const editable = () => plan().state === "open" && !plan().discarded;
   const src = () => basename(plan().source);
   const trash = () => app.status()?.trash ?? { enabled: false as const, reason: "unknown" };
@@ -74,13 +68,10 @@ function PlanView(props: { plan: Accessor<Plan>; places: PlaceInfo[]; onChange: 
 
   // Files that left the plan, or can no longer change, leave the selection.
   createEffect(
-    on(
-      () => plan().items,
-      (items) => {
-        const ok = new Set(items.filter((i) => editable() && !isDone(i)).map((i) => i.file));
-        if ([...selected()].some((f) => !ok.has(f))) setSelected(new Set([...selected()].filter((f) => ok.has(f))));
-      },
-    ),
+    () => ({ ok: new Set(plan().items.filter((i) => editable() && !isDone(i)).map((i) => i.file)), selected: selected() }),
+    ({ ok, selected }) => {
+      if ([...selected].some((f) => !ok.has(f))) setSelected(new Set([...selected].filter((f) => ok.has(f))));
+    },
   );
   const select = (files: string[], mode: "toggle" | "add" | "only") => {
     const next = new Set(mode === "only" ? [] : selected());
@@ -97,7 +88,7 @@ function PlanView(props: { plan: Accessor<Plan>; places: PlaceInfo[]; onChange: 
     setToast({ text, undo });
     toastTimer = setTimeout(() => setToast(undefined), 6000);
   };
-  onCleanup(() => clearTimeout(toastTimer));
+  onSettled(() => () => clearTimeout(toastTimer));
 
   /** Call the server; on success show the new plan. Errors show in the bar. */
   const call = async (fn: () => Promise<Plan>): Promise<boolean> => {
@@ -180,8 +171,8 @@ function PlanView(props: { plan: Accessor<Plan>; places: PlaceInfo[]; onChange: 
   const [confirming, setConfirming] = createSignal<ApplyPreview>();
   const preview = createAction(() => api.plans.preview({ planId: plan().id }), setConfirming);
   // The question shows the plan as it was when it opened. A change to the plan closes it.
-  const planned = () => JSON.stringify(plan().items.map((i) => [i.file, i.status, i.destination, i.delete, i.newName]));
-  createEffect(on(planned, () => setConfirming(undefined), { defer: true }));
+  const planned = createMemo(() => JSON.stringify(plan().items.map((i) => [i.file, i.status, i.destination, i.delete, i.newName])));
+  createEffect(planned, () => setConfirming(undefined), { defer: true });
   const apply = createAction(
     async () => {
       const p = confirming();
@@ -595,11 +586,12 @@ function Finish(props: { result: ApplyResult; decided: number; plan: Plan; drawe
         </Show>
       </p>
       <div class="strip">
-        <For each={strip()}>
+        {/* By key: the drawers are made again each time the plan changes. */}
+        <For each={strip()} keyed={(d) => d.key}>
           {(d) => (
-            <div class="place" style={tint(d)}>
-              <b>{d.count}</b>
-              <span>{d.name}</span>
+            <div class="place" style={tint(d())}>
+              <b>{d().count}</b>
+              <span>{d().name}</span>
             </div>
           )}
         </For>
