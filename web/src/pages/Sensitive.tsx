@@ -1,13 +1,13 @@
 import type { CustomRule, SensitiveRule } from "@contract";
-import { For, Show, createResource, createSignal } from "solid-js";
+import { For, Show, createMemo, createSignal, refresh } from "solid-js";
 import { api } from "../api";
 import { Collapsible, ConfirmButton, ErrorText, Loaded, PathText, ScopePicker, createAction, createScope } from "../components/ui";
 import { dateTime } from "../format";
 
 export function SensitivePage() {
   const [scope, setScope] = createScope();
-  const [data, { refetch }] = createResource(() => api.sensitive.get());
-  const changed = () => void refetch();
+  const data = createMemo(() => api.sensitive.get());
+  const changed = () => void refresh(data);
   // A rule is off when either scope turns it off. So "on" clears it where it is off, and "off"
   // goes to the scope that the user picked.
   const setRule = createAction(async (rule: SensitiveRule, on: boolean) => {
@@ -26,7 +26,7 @@ export function SensitivePage() {
         about.
       </p>
       <ScopePicker value={scope()} onChange={setScope} />
-      <Loaded resource={data}>
+      <Loaded value={data()}>
         {(d) => (
           <>
             <section class="box">
@@ -110,17 +110,7 @@ export function SensitivePage() {
                       <tr>
                         <td>
                           <Show when={!r.custom} fallback="on">
-                            <input
-                              type="checkbox"
-                              class="switch"
-                              aria-label={`Rule ${r.id} on`}
-                              checked={!r.allowed}
-                              disabled={setRule.pending()}
-                              onChange={async (e) => {
-                                const box = e.currentTarget;
-                                if (!(await setRule.run(r, box.checked))) box.checked = !r.allowed;
-                              }}
-                            />
+                            <RuleSwitch rule={r} pending={setRule.pending()} onSet={(on) => setRule.run(r, on)} />
                           </Show>
                         </td>
                         <td>
@@ -158,6 +148,27 @@ export function SensitivePage() {
         )}
       </Loaded>
     </>
+  );
+}
+
+/** A rule's switch. It shows the new state at once, and goes back when the change fails. */
+function RuleSwitch(props: { rule: SensitiveRule; pending: boolean; onSet: (on: boolean) => Promise<unknown> }) {
+  // A draft, so that a re-render while the change is saved doesn't flip the switch back. The
+  // server's value replaces it when it changes.
+  const [on, setOn] = createSignal(() => !props.rule.allowed);
+  return (
+    <input
+      type="checkbox"
+      class="switch"
+      aria-label={`Rule ${props.rule.id} on`}
+      checked={on()}
+      disabled={props.pending}
+      onChange={async (e) => {
+        const next = e.currentTarget.checked;
+        setOn(next);
+        if ((await props.onSet(next)) === undefined) setOn(!props.rule.allowed);
+      }}
+    />
   );
 }
 

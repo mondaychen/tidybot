@@ -1,5 +1,6 @@
 import type { PlaceInfo, Plan, PlanItem, TrashStatus } from "@contract";
-import { type JSX, For, Show, createEffect, createMemo, createSignal, on, onCleanup, onMount } from "solid-js";
+import type { JSX } from "@solidjs/web";
+import { For, Show, createEffect, createMemo, createSignal, onSettled } from "solid-js";
 import { FileIcon } from "../components/file-icon";
 import { basename, plural, relative } from "../format";
 import {
@@ -93,7 +94,7 @@ export function Desk(props: {
   const saved = loadView();
   const [view, setView] = createSignal<View>(saved.view);
   const [sort, setSort] = createSignal<Sort>(saved.sort);
-  createEffect(() => saveView({ view: view(), sort: sort() }));
+  createEffect(() => ({ view: view(), sort: sort() }), saveView);
 
   const [q, setQ] = createSignal("");
   const query = () => q().trim().toLowerCase();
@@ -200,7 +201,9 @@ export function Desk(props: {
     setShown({});
     list.scrollTop = 0;
   };
-  createEffect(on(query, () => (list.scrollTop = 0), { defer: true }));
+  // A memo, so the list goes back to the top only when the search itself changes.
+  const searched = createMemo(query);
+  createEffect(searched, () => void (list.scrollTop = 0), { defer: true });
 
   // ---------------------------------------------------------------- chutes
 
@@ -261,9 +264,9 @@ export function Desk(props: {
     cancelAnimationFrame(frame);
     frame = requestAnimationFrame(measure);
   };
-  createEffect(on([blocks, asks, shown, fit, hoverRow, flowing, askFolded], remeasure));
+  createEffect(() => [blocks(), asks(), shown(), fit(), hoverRow(), flowing(), askFolded()], remeasure);
 
-  onMount(() => {
+  onSettled(() => {
     const ro = new ResizeObserver(() => {
       setWide(desk.clientWidth >= 860);
       setCabHeight(cab.clientHeight);
@@ -271,10 +274,12 @@ export function Desk(props: {
     });
     ro.observe(desk);
     ro.observe(cab);
-    onCleanup(() => ro.disconnect());
     props.ref({ flow, focusFind: () => find.focus(), flash: showFlash, settle });
+    return () => {
+      ro.disconnect();
+      cancelAnimationFrame(frame);
+    };
   });
-  onCleanup(() => cancelAnimationFrame(frame));
 
   /** A chute's width grows with the number of files, slowly. */
   const width = (n: number) => 3 + 2.6 * Math.log2(n + 1);
@@ -436,7 +441,7 @@ export function Desk(props: {
     }
   };
 
-  onMount(() => {
+  onSettled(() => {
     const slash = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
       if (e.key !== "/" || t.closest("input, textarea, select, [contenteditable]") || flowing()) return;
@@ -445,7 +450,7 @@ export function Desk(props: {
       find.select();
     };
     addEventListener("keydown", slash);
-    onCleanup(() => removeEventListener("keydown", slash));
+    return () => removeEventListener("keydown", slash);
   });
 
   /** Show where a changed file is now: scroll to it and make it glow. */
@@ -533,7 +538,8 @@ export function Desk(props: {
     for (const p of desk.querySelectorAll(".pel")) p.remove();
   }
   // A new plan (after apply, or a reload) shows its own numbers again.
-  createEffect(on(() => props.plan.state, settle, { defer: true }));
+  const planState = createMemo(() => props.plan.state);
+  createEffect(planState, () => settle(), { defer: true });
 
   // ---------------------------------------------------------------- parts
 
@@ -569,8 +575,7 @@ export function Desk(props: {
     const otherWarnings = () => (item().warnings ?? []).filter((w) => !w.startsWith("conflict:"));
     return (
       <div
-        class="frow"
-        classList={{ place: byRow(), lit: byRow() && lit().has(key()) && (!oneFile() || hoverRow()?.dataset.file === item().file), sel: props.selected.has(item().file), glow: flash() === item().file, done: !props.editable }}
+        class={["frow", { place: byRow(), lit: byRow() && lit().has(key()) && (!oneFile() || hoverRow()?.dataset.file === item().file), sel: props.selected.has(item().file), glow: flash() === item().file, done: !props.editable }]}
         style={byRow() ? tint(d()) : undefined}
         tabindex="0"
         data-nav
@@ -626,14 +631,13 @@ export function Desk(props: {
               </div>
             </Show>
             <div
-              class="blk"
-              classList={{ place: !!blk().drawer, sec: !blk().drawer, bare: !blk().drawer && !blk().title, lit: !!blk().drawer && lit().has(blk().key) }}
+              class={["blk", { place: !!blk().drawer, sec: !blk().drawer, bare: !blk().drawer && !blk().title, lit: !!blk().drawer && lit().has(blk().key) }]}
               style={blk().drawer ? tint(blk().drawer) : undefined}
               data-key={blk().drawer ? blk().key : undefined}
             >
               <Show when={blk().drawer}>
                 {(d) => (
-                  <div class="blk-name" classList={{ always: !!blk().small }}>
+                  <div class={["blk-name", { always: !!blk().small }]}>
                     {d().name}
                     <small>{d().path}</small>
                     <span class="n">{blk().items.length}</span>
@@ -676,8 +680,7 @@ export function Desk(props: {
   return (
     <div
       ref={desk}
-      class="desk"
-      classList={{ flowing: flowing(), narrow: !wide(), done: !props.editable }}
+      class={["desk", { flowing: flowing(), narrow: !wide(), done: !props.editable }]}
       onPointerOver={onPointerOver}
       onPointerLeave={onPointerLeave}
     >
@@ -696,7 +699,7 @@ export function Desk(props: {
               placeholder="Find a file"
               aria-label="Find a file in this plan"
               autocomplete="off"
-              spellcheck={false}
+              spellcheck="false"
               value={q()}
               onInput={(e) => setQ(e.currentTarget.value)}
               onKeyDown={(e) => {
@@ -722,7 +725,7 @@ export function Desk(props: {
           <div class="segc" role="radiogroup" aria-labelledby="group-by">
             <For each={[["place", "Place"], ["type", "File type"], ["none", "None"]] as const}>
               {([v, label]) => (
-                <button type="button" role="radio" aria-checked={view() === v} disabled={flowing()} onClick={() => changeView(v)}>
+                <button type="button" role="radio" aria-checked={view() === v ? "true" : "false"} disabled={flowing()} onClick={() => changeView(v)}>
                   {label}
                 </button>
               )}
@@ -737,7 +740,7 @@ export function Desk(props: {
             </select>
           </label>
         </div>
-        <div ref={list} class="list" classList={{ dim: lit().size > 0 && !oneFile(), byrow: view() !== "place" }} onScroll={remeasure} onPointerDown={onPointerDown} onClick={onClick} onKeyDown={onKeyDown}>
+        <div ref={list} class={["list", { dim: lit().size > 0 && !oneFile(), byrow: view() !== "place" }]} onScroll={remeasure} onPointerDown={onPointerDown} onClick={onClick} onKeyDown={onKeyDown}>
           <Show when={asks().length}>
             <AskStrip
               items={asks()}
@@ -778,46 +781,47 @@ export function Desk(props: {
         </div>
       </section>
 
-      <svg class="chutes" classList={{ dim: lit().size > 0 }} aria-hidden="true">
-        <For each={routes()}>
+      <svg class={["chutes", { dim: lit().size > 0 }]} aria-hidden="true">
+        {/* By key: a re-measure makes new routes for the same chutes. */}
+        <For each={routes()} keyed={(r) => r.key}>
           {(r) => (
-            <g class="place" classList={{ off: r.off, lit: lit().has(r.to) }} style={tint(colorOf(r.to))}>
-              <Show when={r.kind === "tube"} fallback={<path class={r.kind} d={r.d} />}>
-                <path class="tube" d={r.d} stroke-width={width(r.n) + 6} />
-                <path class="core" d={r.d} stroke-width={Math.max(2, width(r.n) * 0.34)} />
+            <g class={["place", { off: r().off, lit: lit().has(r().to) }]} style={tint(colorOf(r().to))}>
+              <Show when={r().kind === "tube"} fallback={<path class={r().kind} d={r().d} />}>
+                <path class="tube" d={r().d} stroke-width={width(r().n) + 6} />
+                <path class="core" d={r().d} stroke-width={Math.max(2, width(r().n) * 0.34)} />
               </Show>
             </g>
           )}
         </For>
       </svg>
 
-      <section ref={cab} class="pane cab" onScroll={remeasure} classList={{ tight: fit().height < 42, dim: !!query() }} style={{ "--gap": `${fit().gap}px`, "--dh": `${fit().height}px` }} aria-label="Where the files go">
+      <section ref={cab} class={["pane cab", { tight: fit().height < 42, dim: !!query() }]} onScroll={remeasure} style={{ "--gap": `${fit().gap}px`, "--dh": `${fit().height}px` }} aria-label="Where the files go">
         <div class="cab-head">
           <span>{props.editable ? "Drawers in this plan" : props.plan.discarded ? "Where the files would go" : "Where the files are"}</span>
           <span>{props.drawers.length}</span>
         </div>
-        <For each={fit().shown}>
+        {/* By key: the drawers are made again each time the plan changes. */}
+        <For each={fit().shown} keyed={(d) => d.key}>
           {(d) => (
             <button
               type="button"
-              class="dr place"
-              classList={{ lit: lit().has(d.key), hit: !query() || hasHit(d.key) }}
-              style={tint(d)}
-              data-key={d.key}
-              title={d.undecided ? `${d.path}\n${plural(d.count - d.undecided, "file")} stay on purpose. ${plural(d.undecided, "file")} stay because nobody decided yet.` : d.path}
-              onClick={() => goTo(d.key)}
+              class={["dr place", { lit: lit().has(d().key), hit: !query() || hasHit(d().key) }]}
+              style={tint(d())}
+              data-key={d().key}
+              title={drawerTitle(d())}
+              onClick={() => goTo(d().key)}
             >
               <span class="pl">
-                <b>{d.name}</b>
-                <Show when={d.undecided} fallback={<span>{d.path}</span>}>
+                <b>{d().name}</b>
+                <Show when={d().undecided} fallback={<span>{d().path}</span>}>
                   <span class="sub-undecided">
-                    <em>{d.undecided} not decided</em> · {d.path}
+                    <em>{d().undecided} not decided</em> · {d().path}
                   </span>
                 </Show>
               </span>
               <span class="cnt">
-                {(ticks()?.[d.key] ?? d.count).toLocaleString()}
-                <small>{d.count === 1 ? "file" : "files"}</small>
+                {(ticks()?.[d().key] ?? d().count).toLocaleString()}
+                <small>{d().count === 1 ? "file" : "files"}</small>
               </span>
               <span class="hd" />
             </button>
@@ -826,8 +830,7 @@ export function Desk(props: {
         <Show when={fit().hidden.length}>
           <button
             type="button"
-            class="dr more"
-            classList={{ lit: fit().hidden.some((d) => lit().has(d.key)), hit: !query() || fit().hidden.some((d) => hasHit(d.key)) }}
+            class={["dr more", { lit: fit().hidden.some((d) => lit().has(d.key)), hit: !query() || fit().hidden.some((d) => hasHit(d.key)) }]}
             style={{ "--pc": "var(--faint)", "--tabs": tabs(fit().hidden) }}
             data-key="_small"
             title="Places with few files in this plan. Click to see them."
@@ -883,6 +886,11 @@ export function Desk(props: {
   function hasHit(key: string) {
     return props.plan.items.some((i) => drawerOf(i) === key && matches(i, query()));
   }
+}
+
+/** A drawer's tooltip: its folder, and why its files stay when nobody decided. */
+function drawerTitle(d: Drawer): string {
+  return d.undecided ? `${d.path}\n${plural(d.count - d.undecided, "file")} stay on purpose. ${plural(d.undecided, "file")} stay because nobody decided yet.` : d.path;
 }
 
 /** Stripes in the colors of some places, for a drawer that stands for many. */
@@ -962,7 +970,7 @@ function AskStrip(props: {
   const shown = () => (all() || props.finding || total() <= ASK_PEEK + 2 ? props.items : props.items.slice(0, ASK_PEEK));
   return (
     <div class="ask">
-      <button type="button" class="ask-head" aria-expanded={!props.folded} title={props.folded ? "Show the files that need your call" : "Hide the files that need your call"} onClick={() => props.onFold()}>
+      <button type="button" class="ask-head" aria-expanded={props.folded ? "false" : "true"} title={props.folded ? "Show the files that need your call" : "Hide the files that need your call"} onClick={() => props.onFold()}>
         <svg class="chevron" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="m3.5 1.5 3.5 3.5-3.5 3.5" />
         </svg>
@@ -986,14 +994,13 @@ function AskStrip(props: {
             /** A place used just now, as a second answer. */
             const suggestion = () => props.recent.find((k) => k !== target() && k !== KEEP);
             const Chip = (c: { k: string; text?: string; dflt?: boolean; title?: string; onClick: () => void }) => (
-              <button type="button" class="ans place" classList={{ dflt: !!c.dflt }} style={tint(props.colorOf(c.k))} title={c.title ?? (c.dflt ? "Used if you don't answer" : undefined)} disabled={props.busy} onClick={() => c.onClick()}>
+              <button type="button" class={["ans place", { dflt: !!c.dflt }]} style={tint(props.colorOf(c.k))} title={c.title ?? (c.dflt ? "Used if you don't answer" : undefined)} disabled={props.busy} onClick={() => c.onClick()}>
                 {c.text ?? label(c.k)}
               </button>
             );
             return (
               <div
-                class="askrow place"
-                classList={{ lit: props.lit.has(target()), undecided: open(), [`k-${kind()}`]: true }}
+                class={["askrow place", `k-${kind()}`, { lit: props.lit.has(target()), undecided: open() }]}
                 style={tint(props.colorOf(target()))}
                 tabindex="0"
                 data-nav
@@ -1057,14 +1064,17 @@ const ASK_PEEK = 6;
 function SmallPlaces(props: { at: { x: number; y: number }; drawers: Drawer[]; onGo: (key: string) => void; onLight: (key: string) => void; onClose: () => void }) {
   let el!: HTMLDivElement;
   const outside = (e: PointerEvent) => !el.contains(e.target as Node) && props.onClose();
-  onMount(() => {
+  onSettled(() => {
     // Keep the whole menu in the window.
     const r = el.getBoundingClientRect();
     el.style.left = `${Math.max(12, Math.min(props.at.x, innerWidth - r.width - 12))}px`;
     el.style.top = `${Math.max(12, Math.min(props.at.y - r.height / 2, innerHeight - r.height - 12))}px`;
-    setTimeout(() => addEventListener("pointerdown", outside), 0);
+    const timer = setTimeout(() => addEventListener("pointerdown", outside), 0);
+    return () => {
+      clearTimeout(timer);
+      removeEventListener("pointerdown", outside);
+    };
   });
-  onCleanup(() => removeEventListener("pointerdown", outside));
   return (
     <div ref={el} class="picker" role="dialog" aria-label="Small places" style={{ left: `${props.at.x}px`, top: `${props.at.y}px` }}>
       <div class="pk-head">{plural(props.drawers.length, "place")} with few files</div>

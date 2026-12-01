@@ -1,5 +1,5 @@
 import type { PlaceInfo, PlanItem, TrashStatus } from "@contract";
-import { For, Show, createMemo, createSignal, onCleanup, onMount } from "solid-js";
+import { For, Show, createMemo, createSignal, onSettled } from "solid-js";
 import { basename, plural } from "../format";
 import { KEEP, TRASH, drawerOf, hueOfKey, nameOf, tint } from "./model";
 
@@ -79,15 +79,18 @@ export function Picker(props: {
   const outside = (e: PointerEvent) => {
     if (!el.contains(e.target as Node)) props.onClose();
   };
-  onMount(() => {
+  onSettled(() => {
     // Keep the whole popover in the window.
     const r = el.getBoundingClientRect();
     el.style.left = `${Math.max(12, Math.min(props.at.x, innerWidth - r.width - 12))}px`;
     el.style.top = `${Math.max(12, Math.min(props.at.y, innerHeight - r.height - 12))}px`;
     find.focus();
-    setTimeout(() => addEventListener("pointerdown", outside), 0);
+    const timer = setTimeout(() => addEventListener("pointerdown", outside), 0);
+    return () => {
+      clearTimeout(timer);
+      removeEventListener("pointerdown", outside);
+    };
   });
-  onCleanup(() => removeEventListener("pointerdown", outside));
 
   /** Arrow keys move between the options; Escape closes. */
   const keys = (e: KeyboardEvent) => {
@@ -111,8 +114,7 @@ export function Picker(props: {
     <Show when={shown(o)}>
       <button
         type="button"
-        class="pk-opt place"
-        classList={{ first: !!q().trim() && first()?.key === o.key }}
+        class={["pk-opt place", { first: !!q().trim() && first()?.key === o.key }]}
         style={tint(o)}
         aria-current={o.key === now() ? "true" : undefined}
         disabled={!!o.disabled}
@@ -138,7 +140,7 @@ export function Picker(props: {
           placeholder={`Find any of your ${plural(props.places.length, "place")}`}
           aria-label="Find a place"
           autocomplete="off"
-          spellcheck={false}
+          spellcheck="false"
           value={q()}
           onInput={(e) => setQ(e.currentTarget.value)}
           onKeyDown={(e) => {
@@ -183,7 +185,7 @@ export function Picker(props: {
 }
 
 function FolderForm(props: { start: string; onMove: (path: string) => void; onCancel: () => void }) {
-  const [path, setPath] = createSignal(props.start);
+  const [path, setPath] = createSignal(() => props.start);
   return (
     <form
       class="pk-form"
@@ -215,7 +217,7 @@ function FolderForm(props: { start: string; onMove: (path: string) => void; onCa
 /** A new name for one file. The extension stays. */
 function RenameForm(props: { item: PlanItem; onRename: (name: string | null) => Promise<boolean>; onDone: () => void; onCancel: () => void }) {
   const original = () => basename(props.item.file);
-  const [draft, setDraft] = createSignal(props.item.newName ?? original());
+  const [draft, setDraft] = createSignal(() => props.item.newName ?? original());
   const [busy, setBusy] = createSignal(false);
   const save = async (name: string | null) => {
     if (name === (props.item.newName ?? null)) return props.onDone();

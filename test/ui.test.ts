@@ -243,6 +243,54 @@ describe("ui methods", () => {
     expect(fs.readFileSync(path.join(taxes, "w2 (1).pdf"), "utf8")).toBe("this year's W-2");
   });
 
+  it("undoes an answer on the plan page, so the file needs the user's call again", async () => {
+    write(path.join(dl, "notes.txt"), "packing list");
+    write(path.join(dl, "sketch.txt"), "floor plan");
+    write(path.join(dl, "bill.txt"), "electric bill");
+    addPlace({ name: "Home", path: path.join(root, "home"), rule: "home" });
+    addPlace({ name: "Bills", path: path.join(root, "bills"), rule: "bills" });
+    const proposed = await propose(
+      [
+        { file: "notes.txt", place: "Home", confidence: 0.4, rename: "packing" },
+        { file: "sketch.txt", place: null, reason: "no place fits" },
+        { file: "bill.txt", place: "Bills" },
+      ],
+      { source: dl },
+    );
+    const item = (p: { items: PlanItem[] }, name: string) => p.items.find((i) => i.file === path.join(dl, name)) as PlanItem;
+    // What the page sends back to undo: each item's fields from before the change.
+    const before = (p: { items: PlanItem[] }, name: string) => {
+      const { file, place, destination, delete: del, newName, status, note } = item(p, name);
+      return { file, place, destination, delete: del, newName, status: status as "pending" | "skipped", note };
+    };
+
+    // Answer all three: leave the file with no place, confirm the guess, send the bill elsewhere.
+    await api.plans.skip({ planId: proposed.id, files: [path.join(dl, "sketch.txt")] });
+    await api.plans.retarget({ planId: proposed.id, files: [path.join(dl, "notes.txt")], target: { place: "Home" } });
+    let plan = await api.plans.retarget({ planId: proposed.id, files: [path.join(dl, "bill.txt")], target: { place: "Home" } });
+    expect(item(plan, "sketch.txt").note).toBe("skipped by user");
+    expect(item(plan, "notes.txt").note).toBe("edited by user");
+
+    plan = await api.plans.restore({
+      planId: proposed.id,
+      items: [before(proposed, "sketch.txt"), before(proposed, "notes.txt"), before(proposed, "bill.txt")],
+    });
+    // Each is as the agent proposed it, not the user's decision.
+    expect(item(plan, "sketch.txt")).toMatchObject({ status: "skipped", note: "agent found no matching place" });
+    expect(item(plan, "notes.txt")).toMatchObject({ status: "pending", place: "Home", newName: "packing.txt" });
+    expect(item(plan, "bill.txt")).toMatchObject({ status: "pending", place: "Bills", destination: path.join(root, "bills") });
+    expect(plan.items.map((i) => [i.status, i.note, i.place, i.newName])).toEqual(proposed.items.map((i) => [i.status, i.note, i.place, i.newName]));
+
+    // A name with a path in it is refused, and nothing changes.
+    await expect(
+      api.plans.restore({
+        planId: proposed.id,
+        items: [{ ...before(proposed, "bill.txt"), place: "Home", destination: path.join(root, "home") }, { ...before(proposed, "notes.txt"), newName: "../x.txt" }],
+      }),
+    ).rejects.toThrow(/path separators/);
+    expect(item(await api.plans.get({ id: proposed.id }), "bill.txt").place).toBe("Bills");
+  });
+
   it("reopens an undone plan as a new plan, and links the two", async () => {
     write(path.join(dl, "bill.txt"), "electric bill");
     write(path.join(dl, "notes.md"), "meeting notes");

@@ -1,5 +1,6 @@
 import type { Scope } from "@contract";
-import { type Accessor, type JSX, type Resource, Match, Show, Switch, createSignal, onCleanup } from "solid-js";
+import type { JSX } from "@solidjs/web";
+import { type Accessor, Errored, Loading, Show, createSignal, onSettled } from "solid-js";
 import { useApp } from "../app-context";
 
 export const errorMessage = (err: unknown) => (err instanceof Error ? err.message : String(err));
@@ -47,16 +48,19 @@ export function ErrorText(props: { error: string | undefined }) {
   );
 }
 
-/** Show a resource's value; its error or "Loading…" until it has one. Keeps the old value while it reloads. */
-export function Loaded<T extends object>(props: { resource: Resource<T>; children: (value: Accessor<T>) => JSX.Element }) {
-  const error = (): unknown => props.resource.error;
+/**
+ * Show an async value (an async memo, read in `value`); its error, or "Loading…" until it has
+ * one. Keeps the old value on screen while it reloads.
+ */
+export function Loaded<T>(props: { value: T | undefined; children: (value: Accessor<NonNullable<T>>) => JSX.Element }) {
   return (
-    <Switch fallback={<p class="muted">Loading…</p>}>
-      <Match when={error()}>
-        <ErrorText error={errorMessage(error())} />
-      </Match>
-      <Match when={props.resource.latest}>{(value) => props.children(value)}</Match>
-    </Switch>
+    <Errored fallback={(err) => <ErrorText error={errorMessage(err())} />}>
+      <Loading fallback={<p class="muted">Loading…</p>}>
+        <Show when={props.value} fallback={<p class="muted">Loading…</p>}>
+          {(value) => props.children(value)}
+        </Show>
+      </Loading>
+    </Errored>
   );
 }
 
@@ -64,7 +68,7 @@ export function Loaded<T extends object>(props: { resource: Resource<T>; childre
 export function createFlash(ms = 5000): [() => string | undefined, (message: string) => void] {
   const [message, setMessage] = createSignal<string>();
   let timer: ReturnType<typeof setTimeout> | undefined;
-  onCleanup(() => clearTimeout(timer));
+  onSettled(() => () => clearTimeout(timer));
   const show = (m: string) => {
     clearTimeout(timer);
     setMessage(m);
@@ -83,12 +87,12 @@ export function Collapsible(props: {
   header?: JSX.Element;
   children: JSX.Element;
 }) {
-  const [open, setOpen] = createSignal(props.open ?? true);
+  const [open, setOpen] = createSignal(() => props.open ?? true);
   return (
     <section class={`group ${props.class ?? ""}`}>
       <div class="group-head">
         {props.header}
-        <button type="button" class="link" aria-expanded={open()} onClick={() => setOpen(!open())}>
+        <button type="button" class="link" aria-expanded={open() ? "true" : "false"} onClick={() => setOpen(!open())}>
           <svg class="chevron" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="m3.5 1.5 3.5 3.5-3.5 3.5" />
           </svg>

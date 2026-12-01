@@ -1,4 +1,4 @@
-import { A, type RouteSectionProps } from "@solidjs/router";
+import type { RouteSectionProps } from "@solidjs/router";
 import { Show } from "solid-js";
 import { useApp } from "../app-context";
 import { PathText } from "../components/ui";
@@ -18,10 +18,10 @@ export function SetupLayout(props: RouteSectionProps) {
         )}
       </Show>
       <nav class="tabs">
-        <A href="/setup/places">Places</A>
-        <A href="/setup/naming">Naming and rules</A>
-        <A href="/setup/sensitive">Sensitive files</A>
-        <A href="/setup/more">More settings</A>
+        <a href="/setup/places">Places</a>
+        <a href="/setup/naming">Naming and rules</a>
+        <a href="/setup/sensitive">Sensitive files</a>
+        <a href="/setup/more">More settings</a>
       </nav>
       {props.children}
     </>

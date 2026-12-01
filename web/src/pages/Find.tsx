@@ -1,4 +1,4 @@
-import { For, Show, createResource, createSignal, onCleanup } from "solid-js";
+import { For, Show, createMemo, createSignal, onSettled } from "solid-js";
 import { api } from "../api";
 import { FileIcon } from "../components/file-icon";
 import { Loaded, PathText } from "../components/ui";
@@ -11,10 +11,13 @@ export function FindPage() {
   const [text, setText] = createSignal("");
   const [includeMissing, setIncludeMissing] = createSignal(false);
   const [query, setQuery] = createSignal<{ query: string; includeMissing: boolean }>();
-  const [hits] = createResource(query, (q) => api.find({ ...q, limit: 50 }));
+  const hits = createMemo(() => {
+    const q = query();
+    return q ? api.find({ ...q, limit: 50 }) : [];
+  });
 
   let timer: ReturnType<typeof setTimeout> | undefined;
-  onCleanup(() => clearTimeout(timer));
+  onSettled(() => () => clearTimeout(timer));
   const search = (now = false) => {
     clearTimeout(timer);
     const run = () => setQuery(text().trim() ? { query: text().trim(), includeMissing: includeMissing() } : undefined);
@@ -59,7 +62,7 @@ export function FindPage() {
       </form>
       <p class="muted">Searches the summary and keywords your agent wrote for each file, and its name. Only files with a summary can be found.</p>
       <Show when={query()}>
-        <Loaded resource={hits}>
+        <Loaded value={hits()}>
           {(list) => (
             <Show when={list().length} fallback={<p class="empty">No matches. Try other words, or fewer.</p>}>
               <p class="muted">{list().length === 50 ? "The best 50 matches" : `${list().length} found`}</p>

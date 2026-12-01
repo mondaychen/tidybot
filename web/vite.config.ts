@@ -1,6 +1,6 @@
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
-import solid from "vite-plugin-solid";
+import solid from "@solidjs/vite-plugin";
 
 /** Where `tidybot ui` listens in development (`TIDYBOT_UI_TOKEN=dev pnpm dev ui --no-open --port 4477`). */
 const api = process.env.TIDYBOT_UI_API ?? "http://127.0.0.1:4477";

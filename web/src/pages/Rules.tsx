@@ -1,5 +1,5 @@
 import type { Config, ScalarKey } from "@contract";
-import { For, Show, createEffect, createResource, createSignal, on } from "solid-js";
+import { For, Show, createMemo, createSignal, refresh } from "solid-js";
 import { api } from "../api";
 import { useApp } from "../app-context";
 import { ConfirmButton, ErrorText, Loaded, ScopePicker, createAction, createScope } from "../components/ui";
@@ -7,11 +7,11 @@ import { ConfirmButton, ErrorText, Loaded, ScopePicker, createAction, createScop
 export function RulesPage() {
   const app = useApp();
   const [scope, setScope] = createScope();
-  const [config, { refetch: refetchConfig }] = createResource(() => api.config.get());
-  const [rules, { refetch: refetchRules }] = createResource(() => api.rules.list());
+  const config = createMemo(() => api.config.get());
+  const rules = createMemo(() => api.rules.list());
   const changed = () => {
-    void refetchConfig();
-    void refetchRules();
+    void refresh(config);
+    void refresh(rules);
     app.refreshStatus();
   };
   const set = createAction((key: ScalarKey, value: string) => api.config.set({ key, value, scope: scope() }), changed);
@@ -23,7 +23,7 @@ export function RulesPage() {
     <>
       <ScopePicker value={scope()} onChange={setScope} />
 
-      <Loaded resource={config}>
+      <Loaded value={config()}>
         {(data) => (
           <Naming
             config={scope() === "global" ? data().global : data().config}
@@ -39,7 +39,7 @@ export function RulesPage() {
       <section class="box">
         <h2>Rules</h2>
         <p class="muted">Instructions your agent follows for every file, in your words. Project rules are added to the global ones.</p>
-        <Loaded resource={rules}>
+        <Loaded value={rules()}>
           {(data) => (
             <For each={data().byScope}>
               {(group) => (
@@ -84,9 +84,8 @@ function Naming(props: {
 }) {
   // Only `unset` gives a project the global style back, so a project saves "" for no style.
   const clear = () => (props.inProject ? props.onSet("naming", "") : props.onUnset("naming"));
-  const [naming, setNaming] = createSignal(props.config.naming);
   // A new value from the server, or the other scope's value, replaces the draft.
-  createEffect(on(() => props.config.naming, setNaming, { defer: true }));
+  const [naming, setNaming] = createSignal(() => props.config.naming);
   return (
     <section class="box">
       <h2>Naming</h2>
