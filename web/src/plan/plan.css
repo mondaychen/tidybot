@@ -43,9 +43,11 @@ main:has(.plan-page) { display: flex; flex-direction: column; flex: 1; min-heigh
   background: var(--card-solid); box-shadow: inset 0 1px 0 var(--rim), 0 0 0 1px var(--edge), 0 40px 80px -30px var(--shade); -webkit-user-select: text; user-select: text; }
 .ctx-dialog[open] { animation: float-in 200ms var(--ease); }
 .ctx-dialog::backdrop { background: oklch(0.2 0.02 265 / 28%); -webkit-backdrop-filter: blur(2px); backdrop-filter: blur(2px); }
-.ctx-body { padding: 18px 22px 20px; }
-/* The title and Close stay in view while the places scroll. */
-.ctx-body .head { position: sticky; top: -18px; z-index: 1; margin: -18px -22px 2px; padding: 18px 22px 6px; background: var(--card-solid); }
+/* The title and Close stay in view; only the body under them scrolls. */
+.ctx-dialog[open] { display: flex; flex-direction: column; overflow: hidden; }
+.ctx-head { flex: none; margin: 0; padding: 18px 22px 12px; border-bottom: 1px solid var(--line); }
+.ctx-body { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 12px 22px 20px; scrollbar-width: thin; }
+.ctx-body > p:first-child { margin-top: 0; }
 .ctx-body h3 { margin: 16px 0 6px; }
 .ctx-body ul { margin: 0; padding-left: 18px; }
 .ctx-body li { margin: 6px 0; }

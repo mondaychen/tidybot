@@ -427,13 +427,13 @@ function AgentContext(props: { context: PlanContext }) {
       </span>
       {/* A click on the backdrop (outside the dialog's box) closes it, as Escape does. */}
       <dialog ref={dialog} class="ctx-dialog" aria-labelledby="agent-ctx-title" onClick={(e) => e.target === dialog && dialog.close()}>
+        <div class="head ctx-head">
+          <h2 id="agent-ctx-title">{TITLE}</h2>
+          <button type="button" class="link" onClick={() => dialog.close()}>
+            Close
+          </button>
+        </div>
         <div class="ctx-body">
-          <div class="head">
-            <h2 id="agent-ctx-title">{TITLE}</h2>
-            <button type="button" class="link" onClick={() => dialog.close()}>
-              Close
-            </button>
-          </div>
           <p class="muted small">Recorded {dateTime(c().recordedAt)}. Your settings may be different now.</p>
           <dl>
             <dt>Renaming</dt>
