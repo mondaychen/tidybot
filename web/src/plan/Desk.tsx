@@ -345,7 +345,13 @@ export function Desk(props: {
       if (a !== undefined && b !== undefined && a >= 0) return props.onSelect(files.slice(a, b + 1), "add");
     }
     anchor = item.file;
+    if (onName(e, el)) return startRename(item);
     pickAt(item, el);
+  };
+  /** The click was on a name that the user can change (see the `ren` class). */
+  const onName = (e: MouseEvent, row: Element) => {
+    const name = (e.target as Element | null)?.closest?.(".nm.ren");
+    return !!name && row.contains(name);
   };
 
   const byFile = createMemo(() => new Map(props.plan.items.map((i) => [i.file, i])));
@@ -406,7 +412,11 @@ export function Desk(props: {
     const up = (ev: PointerEvent) => {
       removeEventListener("pointermove", move);
       removeEventListener("pointerup", up);
-      if (!ghost) return rowEl.matches(".frow") && rowClick(item, ev, rowEl);
+      if (!ghost) {
+        if (rowEl.matches(".frow")) return rowClick(item, ev, rowEl);
+        if (!ev.metaKey && !ev.ctrlKey && !ev.shiftKey && onName(ev, rowEl)) startRename(item);
+        return;
+      }
       ghost.remove();
       dragging = false;
       const key = over;
@@ -606,7 +616,12 @@ export function Desk(props: {
         aria-label={`${nameOf(item())}: ${d()?.name ?? ""}${props.selected.has(item().file) ? ", selected" : ""}`}
       >
         <FileIcon name={nameOf(item())} />
-        <Show when={isEditing(item())} fallback={<b title={item().newName ? `Renamed from ${where()}` : where()}>{hl(nameOf(item()))}</b>}>
+        <Show when={isEditing(item())} fallback={<b
+              class={["nm", { ren: props.editable && canRename(item()) }]}
+              title={`${item().newName ? `Renamed from ${where()}` : where()}${props.editable && canRename(item()) ? "\nClick to rename" : ""}`}
+            >
+              {hl(nameOf(item()))}
+            </b>}>
           <NameEdit item={item()} onRename={props.actions.rename} onClose={endRename} />
         </Show>
         <span class="why">{why()}</span>
@@ -634,16 +649,8 @@ export function Desk(props: {
             <DoneState item={item()} busy={props.busy} onPutBack={() => props.actions.putBack(item())} />
           </Show>
           <Show when={props.editable && !isEditing(item())}>
-            <span class="acts">
-              <Show when={canRename(item())}>
-                <button type="button" tabindex="-1" title="Give this file a new name (R)" onClick={() => startRename(item())}>
-                  Rename
-                </button>
-              </Show>
-              <button type="button" tabindex="-1" title="Change where this file goes (C)" onClick={(e) => pickAt(item(), e.currentTarget.closest(".frow") as Element)}>
-                Change…
-              </button>
-            </span>
+            {/* Like a pop-up menu's arrows: a click on the row changes where the file goes. */}
+            <span class="chg" title="Change where this file goes (C)" aria-hidden="true" />
           </Show>
         </span>
       </div>
@@ -1049,7 +1056,11 @@ function AskStrip(props: {
                 <FileIcon name={nameOf(item)} />
                 <span class="t">
                   <b>
-                    <Show when={props.editing(item)} fallback={<span class="nm">{props.hl(nameOf(item))}</span>}>
+                    <Show when={props.editing(item)} fallback={
+                        <span class={["nm", { ren: canRename(item) }]} title={canRename(item) ? "Click to rename" : undefined}>
+                          {props.hl(nameOf(item))}
+                        </span>
+                      }>
                       <NameEdit item={item} onRename={props.onRename} onClose={props.onEndEdit} />
                     </Show>
                     <Show when={BADGE[kind()]}>
