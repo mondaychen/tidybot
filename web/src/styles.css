@@ -1,10 +1,11 @@
 /*
  * The look of a macOS app, with glass panes: a floating sidebar, cards with a bright rim, and a
  * toolbar that floats above the page. The finish of a pane is at its edge (a stack of shadows), and
- * its face stays flat. Light and dark follow the system.
+ * its face stays flat. Light or dark comes from data-theme on <html>: public/theme.js sets it before
+ * the first paint, and src/theme.ts when the user picks one in the sidebar (or the system changes).
  */
 :root {
-  color-scheme: light dark;
+  color-scheme: light;
 
   --bg: oklch(0.94 0.006 265);
   --ink: oklch(0.21 0.008 265);
@@ -83,77 +84,75 @@
   -moz-osx-font-smoothing: grayscale;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: oklch(0.175 0.006 265);
-    --ink: oklch(0.96 0.003 265);
-    --muted: oklch(0.72 0.01 265);
-    --faint: oklch(0.56 0.01 265);
+:root[data-theme="dark"] {
+  color-scheme: dark;
 
-    --accent: oklch(0.64 0.2 256);
-    --accent-ink: oklch(0.75 0.14 252);
-    --accent-soft: oklch(0.64 0.2 256 / 22%);
-    --focus: oklch(0.68 0.19 256 / 60%);
-    --bad: oklch(0.74 0.17 24);
-    --bad-fill: oklch(0.62 0.22 26);
-    --bad-soft: oklch(0.65 0.22 26 / 16%);
-    --warn: oklch(0.82 0.14 75);
-    --warn-fill: oklch(0.78 0.16 70);
-    --warn-soft: oklch(0.78 0.16 70 / 14%);
-    --good: oklch(0.78 0.17 150);
-    --good-soft: oklch(0.72 0.19 150 / 14%);
+  --bg: oklch(0.175 0.006 265);
+  --ink: oklch(0.96 0.003 265);
+  --muted: oklch(0.72 0.01 265);
+  --faint: oklch(0.56 0.01 265);
 
-    --panel: oklch(1 0 0 / 5%);
-    --card: oklch(0.34 0.006 265 / 44%);
-    --card-hover: oklch(0.4 0.006 265 / 55%);
-    --popover: oklch(0.27 0.006 265 / 78%);
-    --blur: blur(26px) saturate(140%);
+  --accent: oklch(0.64 0.2 256);
+  --accent-ink: oklch(0.75 0.14 252);
+  --accent-soft: oklch(0.64 0.2 256 / 22%);
+  --focus: oklch(0.68 0.19 256 / 60%);
+  --bad: oklch(0.74 0.17 24);
+  --bad-fill: oklch(0.62 0.22 26);
+  --bad-soft: oklch(0.65 0.22 26 / 16%);
+  --warn: oklch(0.82 0.14 75);
+  --warn-fill: oklch(0.78 0.16 70);
+  --warn-soft: oklch(0.78 0.16 70 / 14%);
+  --good: oklch(0.78 0.17 150);
+  --good-soft: oklch(0.72 0.19 150 / 14%);
 
-    --rim: oklch(1 0 0 / 15%);
-    --inner: oklch(1 0 0 / 4%);
-    --edge: oklch(0 0 0 / 35%);
-    --contact: oklch(0 0 0 / 30%);
-    --shade: oklch(0 0 0 / 60%);
-    --lift: oklch(0 0 0 / 30%);
-    --line: oklch(1 0 0 / 9%);
+  --panel: oklch(1 0 0 / 5%);
+  --card: oklch(0.34 0.006 265 / 44%);
+  --card-hover: oklch(0.4 0.006 265 / 55%);
+  --popover: oklch(0.27 0.006 265 / 78%);
+  --blur: blur(26px) saturate(140%);
 
-    --control: oklch(1 0 0 / 10%);
-    --control-hover: oklch(1 0 0 / 21%);
-    --control-press: oklch(1 0 0 / 27%);
-    --control-on: oklch(1 0 0 / 16%);
-    --control-edge: oklch(0 0 0 / 40%);
-    --field: oklch(0 0 0 / 22%);
-    --check: oklch(1 0 0 / 13%);
-    --check-edge: oklch(1 0 0 / 22%);
-    --well: oklch(0 0 0 / 26%);
-    --well-shade: oklch(0 0 0 / 40%);
-    --state: oklch(1 0 0 / 10%);
-    --hover: oklch(1 0 0 / 6%);
-    --selected: oklch(0.64 0.2 256 / 18%);
+  --rim: oklch(1 0 0 / 15%);
+  --inner: oklch(1 0 0 / 4%);
+  --edge: oklch(0 0 0 / 35%);
+  --contact: oklch(0 0 0 / 30%);
+  --shade: oklch(0 0 0 / 60%);
+  --lift: oklch(0 0 0 / 30%);
+  --line: oklch(1 0 0 / 9%);
 
-    --light-1: oklch(0.55 0.16 255 / 13%);
-    --light-2: oklch(0.6 0.12 200 / 8%);
-    --light-3: oklch(0.55 0.15 300 / 8%);
+  --control: oklch(1 0 0 / 10%);
+  --control-hover: oklch(1 0 0 / 21%);
+  --control-press: oklch(1 0 0 / 27%);
+  --control-on: oklch(1 0 0 / 16%);
+  --control-edge: oklch(0 0 0 / 40%);
+  --field: oklch(0 0 0 / 22%);
+  --check: oklch(1 0 0 / 13%);
+  --check-edge: oklch(1 0 0 / 22%);
+  --well: oklch(0 0 0 / 26%);
+  --well-shade: oklch(0 0 0 / 40%);
+  --state: oklch(1 0 0 / 10%);
+  --hover: oklch(1 0 0 / 6%);
+  --selected: oklch(0.64 0.2 256 / 18%);
 
-    --chevron: url("./icons/chevron-dark.svg");
-    --control-shadow: inset 0 1px 0 var(--rim), 0 0 0 1px var(--control-edge), 0 1px 1.5px var(--contact);
+  --light-1: oklch(0.55 0.16 255 / 13%);
+  --light-2: oklch(0.6 0.12 200 / 8%);
+  --light-3: oklch(0.55 0.15 300 / 8%);
 
-    --c-attention: #bd8215;
-    --c-move: #3b82dc;
-    --c-delete: #d9504d;
-    --c-putback: #9273d6;
-    --c-left: oklch(1 0 0 / 22%);
-    --kind-l: 0.76;
-    --kind-c: 0.13;
-  }
+  --chevron: url("./icons/chevron-dark.svg");
+  --control-shadow: inset 0 1px 0 var(--rim), 0 0 0 1px var(--control-edge), 0 1px 1.5px var(--contact);
+
+  --c-attention: #bd8215;
+  --c-move: #3b82dc;
+  --c-delete: #d9504d;
+  --c-putback: #9273d6;
+  --c-left: oklch(1 0 0 / 22%);
+  --kind-l: 0.76;
+  --kind-c: 0.13;
 }
 
 /* For people who ask the system for less transparency: the same panes, opaque. */
 @media (prefers-reduced-transparency: reduce) {
   :root { --panel: oklch(0.96 0.005 265); --card: oklch(0.975 0.004 265); --popover: oklch(0.98 0.003 265); --blur: none; }
-}
-@media (prefers-reduced-transparency: reduce) and (prefers-color-scheme: dark) {
-  :root { --panel: oklch(0.21 0.006 265); --card: oklch(0.25 0.006 265); --popover: oklch(0.27 0.006 265); }
+  :root[data-theme="dark"] { --panel: oklch(0.21 0.006 265); --card: oklch(0.25 0.006 265); --popover: oklch(0.27 0.006 265); }
 }
 
 * { box-sizing: border-box; }
@@ -218,7 +217,9 @@ time { white-space: nowrap; }
 .sidebar nav a:hover { background: var(--hover); }
 .sidebar nav a.active, .sidebar nav a[data-active] { background: var(--state); box-shadow: inset 0 1px 0 var(--inner), 0 0 0 1px var(--line); }
 .badge { margin-left: auto; min-width: 20px; padding: 0 6px; border-radius: 10px; background: var(--accent); color: #fff; font-size: 11.5px; font-weight: 600; line-height: 18px; text-align: center; font-variant-numeric: tabular-nums; }
-.sidebar .project { margin-top: auto; padding: 8px; border-top: 1px solid var(--line); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* At the bottom of the sidebar: the project, and the theme. */
+.sidebar-foot { display: flex; flex-direction: column; gap: 8px; margin-top: auto; padding: 8px 8px 0; border-top: 1px solid var(--line); }
+.sidebar .project { font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .project b { font-weight: 600; color: var(--ink); }
 
 .content { min-width: 0; }
@@ -437,6 +438,13 @@ button.link, .button.quiet { min-height: 24px; padding: 2px 7px; background: non
 button.link:hover:not(:disabled), .button.quiet:hover { background: var(--state); color: var(--ink); }
 button.link:active:not(:disabled), .button.quiet:active { background: var(--control-press); }
 button:disabled { opacity: 0.45; }
+
+/* The theme in the sidebar: a small segmented control of icons. After the button rules, so they don't win. */
+.theme-switch { display: flex; align-self: flex-start; gap: 2px; padding: 2px; border-radius: 8px; background: var(--well); box-shadow: inset 0 1px 2px var(--well-shade), inset 0 0 0 1px var(--line); }
+.theme-switch button { min-height: 0; width: 28px; height: 22px; padding: 0; border-radius: 6px; background: none; box-shadow: none; color: var(--muted); }
+.theme-switch button:not([aria-pressed="true"]):hover { background: var(--hover); color: var(--ink); }
+.theme-switch button[aria-pressed="true"] { background: var(--control-on); color: var(--ink); box-shadow: inset 0 1px 0 var(--rim), 0 0 0 1px var(--line), 0 1px 2px var(--lift); }
+.theme-switch svg { width: 14px; height: 14px; }
 
 input, select, textarea {
   max-width: 100%; min-height: 28px; padding: 4px 9px;

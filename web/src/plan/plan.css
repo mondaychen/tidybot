@@ -4,9 +4,7 @@
  * the class "place" gives it --pc. Elements of things that are not places get --pc: var(--faint).
  */
 :root { --place-l: 0.64; --place-c: 0.16; --card-solid: oklch(0.99 0.003 265); }
-@media (prefers-color-scheme: dark) {
-  :root { --place-l: 0.74; --place-c: 0.14; --card-solid: oklch(0.27 0.006 265); }
-}
+:root[data-theme="dark"] { --place-l: 0.74; --place-c: 0.14; --card-solid: oklch(0.27 0.006 265); }
 .place { --pc: oklch(var(--place-l) var(--place-c) var(--hue)); }
 
 /*

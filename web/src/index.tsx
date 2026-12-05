@@ -1,7 +1,7 @@
 import { type RouteSectionProps, createRouter, useNavigate } from "@solidjs/router";
 import type { Status } from "@contract";
 import { render } from "@solidjs/web";
-import { Show, createSignal, onSettled } from "solid-js";
+import { For, Show, createSignal, onSettled } from "solid-js";
 import { api, hasToken } from "./api";
 import { AppContext, type AppState } from "./app-context";
 import { ErrorText, errorMessage } from "./components/ui";
@@ -15,6 +15,7 @@ import { RulesPage } from "./pages/Rules";
 import { SensitivePage } from "./pages/Sensitive";
 import { SettingsPage } from "./pages/Settings";
 import { SetupLayout } from "./pages/Setup";
+import { type Theme, setTheme, theme } from "./theme";
 import "./styles.css";
 
 const STATUS_EVERY_MS = 5000;
@@ -92,13 +93,16 @@ function Layout(props: RouteSectionProps) {
               Setup
             </a>
           </nav>
-          <Show when={status()?.project}>
-            {(project) => (
-              <div class="muted project" title={project()}>
-                Project <b>{basename(project())}</b>
-              </div>
-            )}
-          </Show>
+          <div class="sidebar-foot">
+            <Show when={status()?.project}>
+              {(project) => (
+                <div class="muted project" title={project()}>
+                  Project <b>{basename(project())}</b>
+                </div>
+              )}
+            </Show>
+            <ThemeSwitch />
+          </div>
         </aside>
         <div class="content">
           <Show when={(status()?.interrupted.length ?? 0) > 0 && props.location.pathname !== "/"}>
@@ -146,7 +150,41 @@ const ICONS = {
       <circle cx="6" cy="11" r="1.5" />
     </>
   ),
+  light: (
+    <>
+      <circle cx="8" cy="8" r="2.8" />
+      <path d="M8 1.8v1.4m0 9.6v1.4M1.8 8h1.4m9.6 0h1.4M3.6 3.6l1 1m6.8 6.8 1 1m0-8.8-1 1m-6.8 6.8-1 1" />
+    </>
+  ),
+  dark: <path d="M13.2 9.6A5.5 5.5 0 0 1 6.4 2.8a5.5 5.5 0 1 0 6.8 6.8z" />,
+  system: (
+    <>
+      <rect x="2" y="3" width="12" height="8.2" rx="1.2" />
+      <path d="M6 13.5h4M8 11.2v2.3" />
+    </>
+  ),
 };
+
+const THEMES: { value: Theme; label: string; icon: keyof typeof ICONS }[] = [
+  { value: "light", label: "Light", icon: "light" },
+  { value: "dark", label: "Dark", icon: "dark" },
+  { value: "system", label: "Same as the system", icon: "system" },
+];
+
+/** Light, dark, or the same as the system. Saved in this browser. */
+function ThemeSwitch() {
+  return (
+    <div class="theme-switch" role="group" aria-label="Theme">
+      <For each={THEMES}>
+        {(t) => (
+          <button type="button" title={t.label} aria-label={t.label} aria-pressed={theme() === t.value ? "true" : "false"} onClick={() => setTheme(t.value)}>
+            <Icon name={t.icon} />
+          </button>
+        )}
+      </For>
+    </div>
+  );
+}
 
 /** A menu icon, drawn as a line in the color of the text around it. */
 function Icon(props: { name: keyof typeof ICONS }) {
