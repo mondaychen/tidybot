@@ -71,7 +71,33 @@ function putBackText(c: PlanCounts): string {
   return `${listing(parts)} ${c.canUndo === 1 ? "file" : "files"}`;
 }
 
-/** Put a plan's files back, and say which deleted files undo can't reach. */
+/** What "Put back" does to each kind of file, for its dialog. */
+function PutBackDetails(props: { counts: PlanCounts }) {
+  const moved = () => props.counts.canUndo - props.counts.canUndoDeleted;
+  const deleted = () => props.counts.canUndoDeleted;
+  const trash = () => props.counts.inSystemTrash;
+  return (
+    <>
+      <Show when={moved()}>
+        <div>
+          {plural(moved(), "moved file")} {moved() === 1 ? "goes back to where it was, with its old name." : "go back to where they were, with their old names."}
+        </div>
+      </Show>
+      <Show when={deleted()}>
+        <div>
+          {plural(deleted(), "deleted file")} {deleted() === 1 ? "comes back from the trash folder to where it was." : "come back from the trash folder to where they were."}
+        </div>
+      </Show>
+      <Show when={trash()}>
+        <div class="muted">
+          {plural(trash(), "deleted file")} {trash() === 1 ? "is in the system Trash and stays there." : "are in the system Trash and stay there."}
+        </div>
+      </Show>
+    </>
+  );
+}
+
+/** Put a plan's files back, and say which deleted files undo can't reach. It asks in a dialog, as every "Put back" for a whole plan does. */
 export function UndoPlan(props: { planId: string; counts: PlanCounts; onUndone: () => void }) {
   const [result, setResult] = createSignal<UndoResult>();
   const undo = createAction(
@@ -86,8 +112,10 @@ export function UndoPlan(props: { planId: string; counts: PlanCounts; onUndone: 
       <Show when={props.counts.canUndo > 0}>
         <ConfirmButton
           label={`Put back ${putBackText(props.counts)}`}
-          question={`Put ${putBackText(props.counts)} back where they were, with their old names?`}
+          title="Are you sure you want to put the files back?"
+          question={<PutBackDetails counts={props.counts} />}
           confirmLabel="Put back"
+          dialog
           disabled={undo.pending()}
           onConfirm={() => void undo.run()}
         />

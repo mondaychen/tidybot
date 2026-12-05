@@ -105,9 +105,22 @@ export function Collapsible(props: {
   );
 }
 
-/** A button that asks "Are you sure?" in place before it acts. */
-export function ConfirmButton(props: { label: string; question: string; confirmLabel?: string; disabled?: boolean; class?: string; onConfirm: () => void }) {
+/**
+ * A button that asks "Are you sure?" before it acts: in place, or in a dialog with `dialog`. The dialog
+ * shows `title` as its question, and `question` under it as the details.
+ */
+export function ConfirmButton(props: {
+  label: string;
+  question: JSX.Element;
+  title?: string;
+  confirmLabel?: string;
+  disabled?: boolean;
+  class?: string;
+  dialog?: boolean;
+  onConfirm: () => void;
+}) {
   const [asking, setAsking] = createSignal(false);
+  if (props.dialog) return <ConfirmDialog {...props} />;
   return (
     <Show
       when={asking()}
@@ -134,6 +147,42 @@ export function ConfirmButton(props: { label: string; question: string; confirmL
         </button>
       </span>
     </Show>
+  );
+}
+
+/**
+ * The question in a modal dialog. Cancel comes first, so it has the focus; Escape or a click outside also cancels.
+ * Divs, not a heading and paragraphs: the dialog takes no styles from the page part that it opens from.
+ */
+function ConfirmDialog(props: { label: string; question: JSX.Element; title?: string; confirmLabel?: string; disabled?: boolean; class?: string; onConfirm: () => void }) {
+  let box!: HTMLDialogElement;
+  return (
+    <>
+      <button type="button" class={props.class} disabled={props.disabled} aria-haspopup="dialog" onClick={() => box.showModal()}>
+        {props.label}
+      </button>
+      <dialog ref={box} class="confirm-dialog" aria-label={props.title} onClick={(e) => e.target === box && box.close()}>
+        <Show when={props.title} fallback={<div class="confirm-title">{props.question}</div>}>
+          <div class="confirm-title">{props.title}</div>
+          <div class="confirm-body">{props.question}</div>
+        </Show>
+        <div class="row end">
+          <button type="button" onClick={() => box.close()}>
+            Cancel
+          </button>
+          <button
+            type="button"
+            class="danger"
+            onClick={() => {
+              box.close();
+              props.onConfirm();
+            }}
+          >
+            {props.confirmLabel ?? "Yes"}
+          </button>
+        </div>
+      </dialog>
+    </>
   );
 }
 
