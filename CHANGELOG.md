@@ -8,7 +8,8 @@
   drawer for each place on the right, and a chute from each place's files to its drawer. Files that
   need your call come first, in groups by why they need it, and each has a default that tidybot
   uses if you skip it. Click or drag a
-  file to change where it goes. To give a file a new name, click its name, or press R (or F2). Then
+  file to change where it goes. To move many files together, click "Select", select them, then
+  "Move to…". To give a file a new name, click its name. Then
   type the name in its row. The extension stays. You can group the files by place, by file type or not at all. You can
   also edit places, rules, settings and sensitive-file exceptions there, and resolve interrupted moves. The page works only on this computer, with the
   link that the command prints. "Tidy up" applies the plan at once; to see what happens and confirm

@@ -124,8 +124,9 @@ human-facing tasks without commands. The page has four parts:
 - **Plans:** the plans that wait for your review. A plan shows its files on the left and one drawer
   for each place on the right, with a chute between them. "Your call" lists the files that need you:
   guesses, files with no place, name clashes and files that can't move. A ring marks what tidybot does
-  if you skip one. Click a file (or press C) to change where it goes, or drag it to a drawer. You can
-  also rename a file, or select many files with Cmd-click or Shift-click. Group the files by place,
+  if you skip one. Click a file to change where it goes, or drag it to a drawer. Click a file's name to
+  rename it. To move many files together, click "Select", click the files (Shift-click selects a range),
+  then "Move to…". Press `/` to find a file. Group the files by place,
   by file type or not at all; the page remembers your choice. "Tidy up" moves the files at once. To
   see what happens and confirm first, turn on "Ask before Tidy up" in Settings (`confirmApply`).
   After that, one button puts the files back.

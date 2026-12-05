@@ -66,6 +66,8 @@ export interface DeskHandle {
   holdAsk: (file: string, key?: string) => AskHold | undefined;
   /** Stop the files flying, and show the plan as it is (apply failed). */
   settle: () => void;
+  /** The files that the list shows now (all files, or the ones that Find finds), also those under "more files". */
+  matching: () => string[];
 }
 
 interface Block {
@@ -91,6 +93,9 @@ export function Desk(props: {
   editable: boolean;
   busy: boolean;
   trash: TrashStatus;
+  /** Select mode: a click on a row selects it, and the actions work on all the selected files. */
+  selecting: boolean;
+  onSelecting: (on: boolean) => void;
   selected: ReadonlySet<string>;
   onSelect: (files: string[], mode: "toggle" | "add" | "only") => void;
   /** Drawer keys used just now, newest first. Small drawers that were used stay in view. */
@@ -291,7 +296,7 @@ export function Desk(props: {
     });
     ro.observe(desk);
     ro.observe(cab);
-    props.ref({ flow, focusFind: () => find.focus(), flash: showFlash, holdAsk, settle });
+    props.ref({ flow, focusFind: () => find.focus(), flash: showFlash, holdAsk, settle, matching: () => [...asks(), ...blocks().flatMap((b) => b.items)].map((i) => i.file) });
     return () => {
       ro.disconnect();
       cancelAnimationFrame(frame);
@@ -334,7 +339,7 @@ export function Desk(props: {
   };
   const [smallMenu, setSmallMenu] = createSignal<{ x: number; y: number }>();
 
-  // ---------------------------------------------------------------- rows: click, select, drag, keys
+  // ---------------------------------------------------------------- rows: click, select, drag
 
   /** The files a row stands for: the selection when the row is in it, else the row's file. */
   const filesFor = (item: PlanItem) => (props.selected.has(item.file) ? props.plan.items.filter((i) => props.selected.has(i.file)) : [item]);
@@ -346,21 +351,50 @@ export function Desk(props: {
     props.actions.pick(filesFor(item), { x: r.right - 320 + dx, y: r.bottom + 4 });
   };
 
-  const rowClick = (item: PlanItem, e: MouseEvent, el: HTMLElement) => {
-    if (!props.editable) return;
-    if (e.metaKey || e.ctrlKey) {
-      anchor = item.file;
-      return props.onSelect([item.file], "toggle");
-    }
-    if (e.shiftKey && anchor) {
+  /**
+   * Select mode: select the file, or clear it. With `range` (Shift-click), select all the rows from the last
+   * file clicked to this one. Returns true for a range, which only adds files.
+   */
+  const choose = (item: PlanItem, range: boolean): boolean => {
+    if (range && anchor && anchor !== item.file) {
       const files = visibleFiles();
-      const [a, b] = [files.indexOf(anchor), files.indexOf(item.file)].sort((x, y) => x - y);
-      if (a !== undefined && b !== undefined && a >= 0) return props.onSelect(files.slice(a, b + 1), "add");
+      const a = files.indexOf(anchor);
+      const b = files.indexOf(item.file);
+      if (a >= 0 && b >= 0) {
+        props.onSelect(files.slice(Math.min(a, b), Math.max(a, b) + 1), "add");
+        return true;
+      }
     }
     anchor = item.file;
-    if (onName(e, el)) return startRename(item);
-    pickAt(item, el);
+    props.onSelect([item.file], "toggle");
+    return false;
   };
+  // A new select mode starts from no file.
+  createEffect(
+    () => props.selecting,
+    () => (anchor = undefined),
+  );
+
+  /** A click on a row. In select mode it selects. Otherwise a click on the name renames, and a click on a file's row opens the picker. */
+  const rowClick = (item: PlanItem, e: MouseEvent, el: HTMLElement) => {
+    if (!props.editable) return;
+    if (props.selecting) return void choose(item, e.shiftKey);
+    if (onName(e, el)) return startRename(item);
+    if (el.matches(".frow")) pickAt(item, el);
+  };
+  /** The checkbox of a row in select mode. A Shift-click selects a range, so the box stays checked. */
+  const Check = (cp: { item: PlanItem }) => (
+    <input
+      type="checkbox"
+      class="pick-box"
+      checked={props.selected.has(cp.item.file)}
+      aria-label={`Select ${nameOf(cp.item)}`}
+      disabled={props.busy}
+      onClick={(e) => {
+        if (choose(cp.item, e.shiftKey)) e.currentTarget.checked = true;
+      }}
+    />
+  );
   /** The click was on a name that the user can change (see the `ren` class). */
   const onName = (e: MouseEvent, row: Element) => {
     const name = (e.target as Element | null)?.closest?.(".nm.ren");
@@ -368,7 +402,7 @@ export function Desk(props: {
   };
 
   const byFile = createMemo(() => new Map(props.plan.items.map((i) => [i.file, i])));
-  /** A finger on a row: a tap opens the picker, a swipe scrolls. Only a mouse or a pen drags. */
+  /** A finger on a row: a tap opens the picker (or selects, in select mode), a swipe scrolls. Only a mouse or a pen drags. */
   let touched: HTMLElement | undefined;
   const onClick = (e: MouseEvent) => {
     const el = touched;
@@ -384,7 +418,7 @@ export function Desk(props: {
     const item = rowEl ? byFile().get(rowEl.dataset.file ?? "") : undefined;
     if (!rowEl || !item) return;
     if (e.pointerType === "touch") {
-      touched = rowEl.matches(".frow") ? rowEl : undefined;
+      touched = rowEl.matches(".frow") || props.selecting ? rowEl : undefined;
       return;
     }
     const files = filesFor(item);
@@ -425,11 +459,7 @@ export function Desk(props: {
     const up = (ev: PointerEvent) => {
       removeEventListener("pointermove", move);
       removeEventListener("pointerup", up);
-      if (!ghost) {
-        if (rowEl.matches(".frow")) return rowClick(item, ev, rowEl);
-        if (!ev.metaKey && !ev.ctrlKey && !ev.shiftKey && onName(ev, rowEl)) startRename(item);
-        return;
-      }
+      if (!ghost) return rowClick(item, ev, rowEl);
       ghost.remove();
       dragging = false;
       const key = over;
@@ -446,45 +476,18 @@ export function Desk(props: {
   const startRename = (item: PlanItem) => {
     if (props.editable && !props.busy && canRename(item)) setEditing(item.file);
   };
-  /** Editing ends. Keyboard users get the row back, unless they clicked somewhere else. */
+  /** Editing ends. Keyboard users get the row's first control back, unless they clicked somewhere else. */
   const endRename = () => {
     const file = editing();
     setEditing(undefined);
     requestAnimationFrame(() => {
-      if (file && (!document.activeElement || document.activeElement === document.body)) list.querySelector<HTMLElement>(`[data-file="${CSS.escape(file)}"]`)?.focus({ preventScroll: true });
+      if (file && (!document.activeElement || document.activeElement === document.body)) focusIn(list.querySelector(`[data-file="${CSS.escape(file)}"]`));
     });
   };
   /** The name field shows only while the plan can change. */
   const isEditing = (item: PlanItem) => editing() === item.file && props.editable && !flowing();
-
-  const onKeyDown = (e: KeyboardEvent) => {
-    if (flowing()) return;
-    const t = e.target as HTMLElement;
-    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-      const all = [...list.querySelectorAll<HTMLElement>("[data-nav]")];
-      const i = all.indexOf(t.closest<HTMLElement>("[data-nav]") as HTMLElement);
-      if (i < 0) return;
-      e.preventDefault();
-      if (e.key === "ArrowUp" && i === 0) return find.focus();
-      const next = all[Math.max(0, Math.min(all.length - 1, i + (e.key === "ArrowDown" ? 1 : -1)))];
-      next?.focus({ preventScroll: true });
-      next?.scrollIntoView({ block: "nearest" });
-      return;
-    }
-    const item = t.dataset.file ? byFile().get(t.dataset.file) : undefined;
-    if (!item || !props.editable || e.metaKey || e.ctrlKey || e.altKey) return;
-    if (e.key === "c" || e.key === "C" || e.key === "Enter") {
-      e.preventDefault();
-      pickAt(item, t);
-    } else if ((e.key === "r" || e.key === "R" || e.key === "F2") && canRename(item)) {
-      e.preventDefault();
-      startRename(item);
-    } else if (e.key === " " && t.matches(".frow")) {
-      e.preventDefault();
-      anchor = item.file;
-      props.onSelect([item.file], "toggle");
-    }
-  };
+  /** In select mode a click on the name selects, so the name is not a field. */
+  const renamable = (item: PlanItem) => props.editable && !props.selecting && canRename(item);
 
   onSettled(() => {
     const slash = (e: KeyboardEvent) => {
@@ -581,7 +584,7 @@ export function Desk(props: {
           const lost = !document.activeElement || document.activeElement === document.body;
           if (!lost) return;
           const focus = now.find((r) => r.dataset.file === file) ?? next.map((f) => now.find((r) => r.dataset.file === f)).find(Boolean);
-          focus?.focus({ preventScroll: true });
+          focusIn(focus);
         });
       },
     };
@@ -748,16 +751,17 @@ export function Desk(props: {
       <div
         class={["frow", { place: byRow(), lit: byRow() && lit().has(key()) && (!oneFile() || hoverRow()?.dataset.file === item().file), sel: props.selected.has(item().file), glow: flash() === item().file, done: !props.editable }]}
         style={byRow() ? tint(d()) : undefined}
-        tabindex="0"
-        data-nav
         data-file={item().file}
         data-key={byRow() ? key() : undefined}
         aria-label={`${nameOf(item())}: ${d()?.name ?? ""}${props.selected.has(item().file) ? ", selected" : ""}`}
       >
+        <Show when={props.selecting && props.editable}>
+          <Check item={item()} />
+        </Show>
         <FileIcon name={nameOf(item())} />
         <Show when={isEditing(item())} fallback={<b
-              class={["nm", { ren: props.editable && canRename(item()) }]}
-              title={`${item().newName ? `Renamed from ${where()}` : where()}${props.editable && canRename(item()) ? "\nClick to rename" : ""}`}
+              class={["nm", { ren: renamable(item()) }]}
+              title={`${item().newName ? `Renamed from ${where()}` : where()}${renamable(item()) ? "\nClick to rename" : ""}`}
             >
               {hl(nameOf(item()))}
             </b>}>
@@ -787,9 +791,19 @@ export function Desk(props: {
           <Show when={!props.editable}>
             <DoneState item={item()} busy={props.busy} onPutBack={() => props.actions.putBack(item())} />
           </Show>
-          <Show when={props.editable && !isEditing(item())}>
-            {/* Like a pop-up menu's arrows: a click on the row changes where the file goes. */}
-            <span class="chg" title="Change where this file goes (C)" aria-hidden="true" />
+          <Show when={props.editable && !props.selecting && !isEditing(item())}>
+            {/* Like a pop-up menu's arrows: a click on the row changes where the file goes. A button, so that the keyboard can do it too. */}
+            <button
+              type="button"
+              class="chg"
+              title="Change where this file goes"
+              aria-label={`Change where ${nameOf(item())} goes`}
+              disabled={props.busy}
+              onClick={(e) => {
+                const row = e.currentTarget.closest(".frow");
+                if (row) pickAt(item(), row);
+              }}
+            />
           </Show>
         </span>
       </div>
@@ -842,7 +856,7 @@ export function Desk(props: {
               </Show>
               <For each={blk().items.slice(0, limit(blk()))}>{(item) => <Row item={item} />}</For>
               <Show when={blk().items.length > limit(blk())}>
-                <button type="button" class="morerow" data-nav onClick={() => showMore(blk())}>
+                <button type="button" class="morerow" onClick={() => showMore(blk())}>
                   {plural(blk().items.length - limit(blk()), "more file")}
                   {blk().items.length - limit(blk()) > step() ? ` · show ${step()}` : ""}
                 </button>
@@ -883,9 +897,6 @@ export function Desk(props: {
                 if (e.key === "Escape") {
                   setQ("");
                   find.blur();
-                } else if (e.key === "ArrowDown") {
-                  e.preventDefault();
-                  list.querySelector<HTMLElement>("[data-nav]")?.focus();
                 }
               }}
             />
@@ -916,8 +927,20 @@ export function Desk(props: {
               <option value="type">File type</option>
             </select>
           </label>
+          <Show when={props.editable}>
+            <button
+              type="button"
+              class="vb-select"
+              aria-pressed={props.selecting ? "true" : "false"}
+              title={props.selecting ? "Stop selecting files" : "Select many files, and move them together"}
+              disabled={flowing()}
+              onClick={() => props.onSelecting(!props.selecting)}
+            >
+              Select
+            </button>
+          </Show>
         </div>
-        <div ref={list} class={["list", { dim: lit().size > 0 && !oneFile(), byrow: view() !== "place" }]} onScroll={remeasure} onPointerDown={onPointerDown} onClick={onClick} onKeyDown={onKeyDown}>
+        <div ref={list} class={["list", { dim: lit().size > 0 && !oneFile(), byrow: view() !== "place", selecting: props.selecting && props.editable }]} onScroll={remeasure} onPointerDown={onPointerDown} onClick={onClick}>
           <Show when={asks().length}>
             <AskStrip
               items={asks()}
@@ -931,6 +954,9 @@ export function Desk(props: {
               onMove={props.actions.move}
               onRename={props.actions.rename}
               editing={(item) => isEditing(item)}
+              renamable={renamable}
+              check={props.selecting ? (item) => <Check item={item} /> : undefined}
+              selected={props.selected}
               onEdit={startRename}
               onEndEdit={endRename}
               onPick={(item, el) => pickAt(item, el)}
@@ -1134,6 +1160,11 @@ function AskStrip(props: {
   onRename: (item: PlanItem, name: string | null) => Promise<boolean>;
   /** The file's name is being typed in its row. */
   editing: (item: PlanItem) => boolean;
+  /** A click on the name opens the name field. */
+  renamable: (item: PlanItem) => boolean;
+  /** Select mode: the row's checkbox. The answers then don't show, and a click on the row selects it. */
+  check?: (item: PlanItem) => JSX.Element;
+  selected: ReadonlySet<string>;
   onEdit: (item: PlanItem) => void;
   onEndEdit: () => void;
   onPick: (item: PlanItem, el: Element) => void;
@@ -1188,21 +1219,20 @@ function AskStrip(props: {
     );
     return (
       <div
-        class={["askrow place", `k-${kind()}`, { lit: props.lit.has(target()), undecided: open() }]}
+        class={["askrow place", `k-${kind()}`, { lit: props.lit.has(target()), undecided: open(), sel: props.selected.has(item.file) }]}
         style={tint(props.colorOf(target()))}
-        tabindex="0"
-        data-nav
         data-file={item.file}
         data-key={target()}
-        title="Drag to a drawer, or pick"
+        title={props.check ? undefined : "Drag to a drawer, or pick"}
       >
+        {props.check?.(item)}
         <FileIcon name={nameOf(item)} />
         <span class="t">
           <b>
             <Show
               when={props.editing(item)}
               fallback={
-                <span class={["nm", { ren: canRename(item) }]} title={canRename(item) ? `${nameOf(item)}\nClick to rename` : nameOf(item)}>
+                <span class={["nm", { ren: props.renamable(item) }]} title={props.renamable(item) ? `${nameOf(item)}\nClick to rename` : nameOf(item)}>
                   {props.hl(nameOf(item))}
                 </span>
               }
@@ -1212,6 +1242,7 @@ function AskStrip(props: {
           </b>
           <span title={why()}>{props.hl(why())}</span>
         </span>
+        <Show when={!props.check}>
         <span class="opts">
           <Show when={kind() === "guess"}>
             <Chip k={target()} dflt onClick={() => void props.onMove([item], target())} />
@@ -1234,6 +1265,7 @@ function AskStrip(props: {
             …
           </button>
         </span>
+        </Show>
       </div>
     );
   };
@@ -1261,7 +1293,7 @@ function AskStrip(props: {
               </div>
               <For each={shownOf(kind)}>{(item) => <Row item={item} />}</For>
               <Show when={shownOf(kind).length < countOf(kind)}>
-                <button type="button" class="morerow" data-nav style={{ "--pc": "var(--warn-fill)" }} onClick={() => setAll(new Set([...all(), kind]))}>
+                <button type="button" class="morerow" style={{ "--pc": "var(--warn-fill)" }} onClick={() => setAll(new Set([...all(), kind]))}>
                   {plural(countOf(kind) - shownOf(kind).length, "more file")}
                 </button>
               </Show>
@@ -1316,4 +1348,9 @@ function SmallPlaces(props: { at: { x: number; y: number }; drawers: Drawer[]; o
       </div>
     </div>
   );
+}
+
+/** Focus the first control of a row (rows are not focusable themselves). */
+function focusIn(row: Element | null | undefined) {
+  row?.querySelector<HTMLElement>("input, button:not(:disabled)")?.focus({ preventScroll: true });
 }

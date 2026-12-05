@@ -86,6 +86,9 @@ mark { padding: 0 1px; border-radius: 3px; background: color-mix(in oklch, var(-
 .segc button[aria-checked="true"] { background: var(--control-on); box-shadow: inset 0 1px 0 var(--rim), 0 0 0 1px var(--line), 0 1px 2px var(--lift); color: var(--ink); }
 .vb-sort { display: flex; align-items: center; gap: 6px; margin-left: auto; }
 .vb-sort select { min-height: 0; height: 26px; font-size: 12px; }
+/* Select mode: on, the button looks pressed in, like the chosen part of "Group by". */
+.vb-select { min-height: 0; height: 26px; padding: 0 11px; border-radius: 8px; font-size: 12px; font-weight: 550; }
+.vb-select[aria-pressed="true"], .vb-select[aria-pressed="true"]:hover:not(:disabled) { background: var(--accent-soft); box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--accent) 45%, transparent); color: var(--accent-ink); }
 
 .list { position: relative; flex: 1; overflow: auto; padding: 2px 12px 14px; scrollbar-width: thin; }
 
@@ -124,7 +127,6 @@ mark { padding: 0 1px; border-radius: 3px; background: color-mix(in oklch, var(-
 /* One file. */
 .frow { position: relative; display: grid; grid-template-columns: 18px minmax(0, auto) minmax(0, 1fr) auto; align-items: center; gap: 10px; height: 34px; padding: 0 12px 0 16px; border-radius: 9px; transition: background-color 120ms, opacity 160ms; }
 .frow:hover { background: var(--hover); }
-.frow:focus-visible { outline: 3px solid var(--focus); outline-offset: -3px; }
 .frow .file-icon { width: 16px; height: 19px; }
 .frow b { max-width: 250px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 600; }
 .frow .why { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--muted); }
@@ -136,14 +138,26 @@ mark { padding: 0 1px; border-radius: 3px; background: color-mix(in oklch, var(-
 .frow .state { color: var(--faint); font-size: 11.5px; }
 /* A click on a row changes where the file goes, as on a pop-up menu: the hand cursor and its arrows say so. */
 .frow:not(.done) { cursor: pointer; }
-.frow .chg { flex: none; width: 9px; height: 13px; background: var(--chevron) no-repeat center / 9px 13px; opacity: 0; transition: opacity 120ms ease-out; }
-.frow:hover .chg, .frow:focus-visible .chg { opacity: 0.85; }
+.frow .chg, .frow .chg:hover:not(:disabled), .frow .chg:active:not(:disabled) { flex: none; width: 15px; min-height: 0; height: 22px; margin: 0 -3px; padding: 0; border-radius: 5px; box-shadow: none; background: var(--chevron) no-repeat center / 9px 13px; transform: none; opacity: 0; transition: opacity 120ms ease-out; }
+.frow:hover .chg, .frow .chg:focus-visible { opacity: 0.85; }
+.frow .chg:focus-visible { outline-offset: 0; }
+/* Select mode: a checkbox before each file, and a click anywhere on the row checks it. */
+.list.selecting .frow { grid-template-columns: 16px 18px minmax(0, auto) minmax(0, 1fr) auto; }
+.list.selecting .askrow { grid-template-columns: 16px 18px minmax(0, 1fr); cursor: pointer; }
+.pick-box { margin: 0; }
+.askrow.sel { --sel-edge: color-mix(in oklch, var(--accent) 40%, transparent); background: var(--selected); box-shadow: inset 0 0 0 1px var(--sel-edge); }
+/* Selected rows that touch share one line: a row under a selected row has no top line. */
+.frow.sel + .frow.sel, .askrow.sel + .askrow.sel { box-shadow: inset 1px 0 0 var(--sel-edge), inset -1px 0 0 var(--sel-edge), inset 0 -1px 0 var(--sel-edge); }
+/* A selected row is square, so that its sides go straight to the box's sides. At the top and bottom of the box, its corners follow the box's corners (12px, less the space inside the box). */
+.blk > .frow.sel:nth-child(1 of .frow) { border-top-left-radius: 10px; border-top-right-radius: 10px; }
+.blk > .frow.sel:nth-last-child(1 of .frow, .morerow) { border-bottom-left-radius: 10px; border-bottom-right-radius: 10px; }
+.ask > .askrow.sel:nth-last-child(1 of .askrow, .morerow) { border-bottom-left-radius: 8px; border-bottom-right-radius: 8px; }
 /* A click on a name that can change opens the name field: the name looks like that field on hover. */
 .nm.ren { margin: -2px -5px; padding: 2px 5px; border-radius: 5px; cursor: text; transition: background-color 120ms ease-out, box-shadow 120ms ease-out; }
 .nm.ren:hover { background: var(--field); box-shadow: inset 0 1px 1.5px var(--well-shade), 0 0 0 1px var(--control-edge); }
 .name-edit { width: 250px; max-width: 100%; min-height: 0; height: 24px; margin-left: -5px; padding: 0 4px; font-size: 13px; font-weight: 600; }
 .askrow .name-edit { flex: 1 1 0; width: auto; min-width: 0; margin-block: -2px; }
-.frow.sel { background: var(--selected); box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--accent) 40%, transparent); }
+.frow.sel { --sel-edge: color-mix(in oklch, var(--accent) 40%, transparent); border-radius: 0; background: var(--selected); box-shadow: inset 0 0 0 1px var(--sel-edge); }
 .frow.glow { animation: glow 1.1s var(--ease); }
 @keyframes glow { 0%, 30% { background: color-mix(in oklch, var(--pc) 30%, transparent); } 100% { background: none; } }
 /* In a list that is not grouped by place, pointing at a drawer lights every file for it. Pointing at a file lights only that file. */
@@ -177,7 +191,6 @@ mark { padding: 0 1px; border-radius: 3px; background: color-mix(in oklch, var(-
 /* The name keeps at least 30% of the row (up to 180px): the answers get shorter first. */
 .askrow { position: relative; display: grid; grid-template-columns: 18px minmax(min(30%, 180px), 1fr) minmax(0, auto); align-items: center; gap: 10px; min-height: 44px; padding: 3px 12px 3px 16px; transition: opacity 160ms; }
 .askrow::after { content: ""; position: absolute; right: -12px; top: 50%; width: 10px; height: 10px; margin-top: -7px; border: 2px dashed var(--pc); border-radius: 50%; background: var(--bg); }
-.askrow:focus-visible { outline: 3px solid var(--focus); outline-offset: -3px; border-radius: 10px; }
 .askrow .file-icon { width: 16px; height: 19px; }
 .askrow .t { min-width: 0; }
 .askrow .t b { display: flex; align-items: baseline; min-width: 0; white-space: nowrap; font-size: 13px; font-weight: 600; }

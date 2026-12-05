@@ -60,6 +60,8 @@ function PlanView(props: { plan: Plan; places: PlaceInfo[]; onChange: (plan: Pla
   const drawer = (key: string) => shelf().find((d) => d.key === key);
 
   let desk: DeskHandle | undefined;
+  /** Select mode: clicks select files, and the bar moves them together. It stays on until "Done". */
+  const [selecting, setSelecting] = createSignal(false);
   const [selected, setSelected] = createSignal<ReadonlySet<string>>(new Set());
   const [recent, setRecent] = createSignal<string[]>([]);
   const [picking, setPicking] = createSignal<{ files: string[]; at: PickAt }>();
@@ -77,6 +79,15 @@ function PlanView(props: { plan: Plan; places: PlaceInfo[]; onChange: (plan: Pla
       if ([...selected].some((f) => !ok.has(f))) setSelected(new Set([...selected].filter((f) => ok.has(f))));
     },
   );
+  // Select mode starts and stops with no file selected. A plan that can no longer change has no select mode.
+  const selectMode = (on: boolean) => {
+    setSelected(new Set<string>());
+    setPicking(undefined);
+    setSelecting(on);
+  };
+  createEffect(editable, (ok) => {
+    if (!ok && selecting()) selectMode(false);
+  });
   const select = (files: string[], mode: "toggle" | "add" | "only") => {
     const next = new Set(mode === "only" ? [] : selected());
     for (const f of files) {
@@ -214,9 +225,15 @@ function PlanView(props: { plan: Plan; places: PlaceInfo[]; onChange: (plan: Pla
   /** Asks with no ring: if you don't answer, nothing is decided and the file stays. */
   const undecided = () => plan().items.filter((i) => editable() && isUndecided(askOf(i))).length;
   const places = () => shelf().filter((d) => d.key !== KEEP && d.key !== TRASH && d.count > 0);
+  /** The files that "Select all" selects: the ones the list shows, if they can change. */
+  const selectable = () =>
+    (desk?.matching() ?? []).filter((f) => {
+      const item = byFile().get(f);
+      return !!item && !isDone(item);
+    });
   const toApply = () => plan().counts.toMove + plan().counts.toDelete + plan().items.filter((i) => askOf(i) === "clash").length;
 
-  /** Shift-click and Cmd-click select files; "Change…" in the bar moves them all. */
+  /** In select mode, "Move to…" in the bar opens the picker for all the selected files. */
   const changeSelection = (e: MouseEvent) => {
     const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
     setPicking({ files: [...selected()], at: { x: r.left, y: r.top - 420 } });
@@ -281,6 +298,8 @@ function PlanView(props: { plan: Plan; places: PlaceInfo[]; onChange: (plan: Pla
         editable={editable()}
         busy={busy() || apply.pending()}
         trash={trash()}
+        selecting={selecting()}
+        onSelecting={selectMode}
         selected={selected()}
         onSelect={select}
         recent={recent()}
@@ -341,12 +360,17 @@ function PlanView(props: { plan: Plan; places: PlaceInfo[]; onChange: (plan: Pla
             )}
           </Show>
           <div class="bar-row">
+            <Show when={selecting() && !apply.pending()}>
+              <button type="button" class="primary big" disabled={busy() || !selected().size} onClick={changeSelection}>
+                Move to…
+              </button>
+            </Show>
             <div class="status" aria-live="polite">
               <Show
                 when={error() ?? preview.error() ?? apply.error() ?? discard.error()}
                 fallback={
                   <Show
-                    when={selected().size}
+                    when={selecting()}
                     fallback={
                       <Show
                         when={!apply.pending()}
@@ -375,13 +399,19 @@ function PlanView(props: { plan: Plan; places: PlaceInfo[]; onChange: (plan: Pla
                       </Show>
                     }
                   >
-                    <b>{plural(selected().size, "file")} selected.</b>{" "}
-                    <button type="button" onClick={changeSelection} disabled={busy()}>
-                      Change…
-                    </button>{" "}
-                    <button type="button" class="link" onClick={() => setSelected(new Set<string>())}>
-                      Clear
-                    </button>
+                    <Show when={selected().size} fallback={<b>Click files to select them. Shift-click selects a range.</b>}>
+                      <b>{plural(selected().size, "file")} selected.</b>
+                    </Show>{" "}
+                    <Show when={selectable().some((f) => !selected().has(f))}>
+                      <button type="button" class="link" onClick={() => select(selectable(), "add")}>
+                        {selectable().length === plan().items.length ? "Select all" : `Select all ${selectable().length} found`}
+                      </button>{" "}
+                    </Show>
+                    <Show when={selected().size}>
+                      <button type="button" class="link" onClick={() => setSelected(new Set<string>())}>
+                        Clear
+                      </button>
+                    </Show>
                   </Show>
                 }
               >
@@ -395,17 +425,13 @@ function PlanView(props: { plan: Plan; places: PlaceInfo[]; onChange: (plan: Pla
             <span class="keys" aria-hidden="true">
               <kbd>/</kbd>
               <span>Find</span>
-              <kbd>↑</kbd>
-              <kbd>↓</kbd>
-              <span>Go</span>
-              <kbd>C</kbd>
-              <span>Change</span>
-              <kbd>R</kbd>
-              <span>Rename</span>
-              <kbd>⇧</kbd>
-              <span>Select</span>
             </span>
-            <Show when={!confirming() && !apply.pending()}>
+            <Show when={selecting() && !apply.pending()}>
+              <button type="button" class="big" onClick={() => selectMode(false)}>
+                Done
+              </button>
+            </Show>
+            <Show when={!selecting() && !confirming() && !apply.pending()}>
               <ConfirmButton label="Discard plan" class="link" question="Discard this plan? Nothing moves." confirmLabel="Discard" disabled={discard.pending()} onConfirm={() => void discard.run()} />
               <button
                 type="button"

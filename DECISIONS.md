@@ -576,9 +576,12 @@ redesigned the rest for a CLI that an agent drives. Open questions are collected
       size needs data that plans don't have (see TODO).
     - **Colors.** A place's color comes from its position in the user's list of places, so a place has
       the same color in every plan.
-    - **Moves.** Click a file, press C, or drag it to a drawer. Cmd-click, Shift-click or Space selects
-      several files. Each change shows a short message with Undo. Undo sends the files back with
-      `retarget` or `skip`.
+    - **Moves.** Click a file, or drag it to a drawer. Each change shows a short message with Undo. Undo
+      sends the files back with `retarget` or `skip`.
+    - **Select mode, not hidden keys.** The "Select" button starts select mode: each file (also in "Your
+      call") gets a checkbox, a click selects it, Shift-click selects a range, and "Move to…" moves all of
+      them. The mode stays on after a move, until "Done". Cmd-click and keyboard shortcuts (C, R, Space,
+      arrows) were removed because nobody used them; only `/` (Find) stays.
     - **Apply still takes two steps** (#32). "Tidy up" shows the server's preview, then the user confirms.
       The files fly to their drawers while the server moves them. The animation shows nothing that the
       server reports: `apply` sends no progress. The end card counts what the result says, and has "Put
