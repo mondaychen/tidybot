@@ -785,7 +785,6 @@ export function Desk(props: {
               finding={!!query()}
               lit={lit()}
               hl={hl}
-              recent={props.recent}
               drawer={drawer}
               colorOf={colorOf}
               trash={props.trash}
@@ -988,7 +987,6 @@ function AskStrip(props: {
   finding: boolean;
   lit: ReadonlySet<string>;
   hl: (s: string | undefined) => JSX.Element;
-  recent: string[];
   drawer: (key: string) => Drawer | undefined;
   colorOf: (key: string) => { hue: number | null };
   trash: TrashStatus;
@@ -1037,11 +1035,10 @@ function AskStrip(props: {
     const why = () =>
       kind() === "clash" ? clashText(item) : kind() === "problem" ? item.note : (item.reason ?? (kind() === "none" ? "The agent found no place for it." : ""));
     /** A place used just now, as a second answer. The same for every file, so it shows only on the row you point to. */
-    const suggestion = () => props.recent.find((k) => k !== target() && k !== KEEP);
-    const Chip = (c: { k: string; text?: string; dflt?: boolean; later?: boolean; title?: string; onClick: () => void }) => (
+    const Chip = (c: { k: string; text?: string; dflt?: boolean; title?: string; onClick: () => void }) => (
       <button
         type="button"
-        class={["ans place", { dflt: !!c.dflt, later: !!c.later }]}
+        class={["ans place", { dflt: !!c.dflt }]}
         style={tint(props.colorOf(c.k))}
         title={c.title ?? (c.dflt ? `${c.text ?? label(c.k)}: used if you don't answer` : (c.text ?? label(c.k)))}
         disabled={props.busy}
@@ -1094,7 +1091,6 @@ function AskStrip(props: {
               <Chip k={targetOf(item)} text="Try again" title={`Move it to ${label(targetOf(item))} again`} onClick={() => void props.onMove([item], targetOf(item))} />
             </Show>
           </Show>
-          <Show when={kind() !== "clash" && suggestion()}>{(k) => <Chip k={k()} later title={`${label(k())}: you used it just now`} onClick={() => void props.onMove([item], k())} />}</Show>
           <button type="button" class="ans other" aria-label="Another place" title="Another place" disabled={props.busy} onClick={(e) => props.onPick(item, e.currentTarget)}>
             …
           </button>
