@@ -1009,12 +1009,24 @@ function AskStrip(props: {
   const label = (key: string) => (key === KEEP ? "Leave it" : key === TRASH ? "Delete" : (props.drawer(key)?.name ?? (key.startsWith("place:") ? key.slice(6) : basename(key.slice(5)))));
   const total = () => props.items.length;
   const someRing = () => props.items.some((i) => !isUndecided(askOf(i)));
-  // A long list of questions shows its first lines, like a long place.
-  const [all, setAll] = createSignal(false);
-  const shown = () => (all() || props.finding || total() <= ASK_PEEK + 2 ? props.items : props.items.slice(0, ASK_PEEK));
-  /** The groups with files shown, in the order of the list (the desk sorts the files by group). */
-  const kinds = createMemo(() => ASK_GROUPS.map((g) => g.kind).filter((k) => shown().some((i) => askOf(i) === k)));
-  const countOf = (kind: Ask) => props.items.filter((i) => askOf(i) === kind).length;
+  /** The files of each group, in the order of the list (the desk sorts the files by group). */
+  const byKind = createMemo(() => {
+    const out = new Map<Ask, PlanItem[]>();
+    for (const i of props.items) {
+      const k = askOf(i);
+      if (k) out.set(k, [...(out.get(k) ?? []), i]);
+    }
+    return out;
+  });
+  const kinds = () => ASK_GROUPS.map((g) => g.kind).filter((k) => byKind().has(k));
+  const filesOf = (kind: Ask) => byKind().get(kind) ?? [];
+  const countOf = (kind: Ask) => filesOf(kind).length;
+  // A long group shows its first lines, so that each group shows.
+  const [all, setAll] = createSignal<ReadonlySet<Ask>>(new Set());
+  const shownOf = (kind: Ask) => {
+    const files = filesOf(kind);
+    return all().has(kind) || props.finding || files.length <= ASK_PEEK + 1 ? files : files.slice(0, ASK_PEEK);
+  };
   const groupOf = (kind: Ask) => ASK_GROUPS.find((g) => g.kind === kind) as (typeof ASK_GROUPS)[number];
 
   const Row = (rp: { item: PlanItem }) => {
@@ -1112,15 +1124,15 @@ function AskStrip(props: {
                 </b>
                 <span>{groupOf(kind).note(countOf(kind), props.source)}</span>
               </div>
-              <For each={shown().filter((i) => askOf(i) === kind)}>{(item) => <Row item={item} />}</For>
+              <For each={shownOf(kind)}>{(item) => <Row item={item} />}</For>
+              <Show when={shownOf(kind).length < countOf(kind)}>
+                <button type="button" class="morerow" data-nav style={{ "--pc": "var(--warn-fill)" }} onClick={() => setAll(new Set([...all(), kind]))}>
+                  {plural(countOf(kind) - shownOf(kind).length, "more file")}
+                </button>
+              </Show>
             </>
           )}
         </For>
-        <Show when={shown().length < total()}>
-          <button type="button" class="morerow" data-nav style={{ "--pc": "var(--warn-fill)" }} onClick={() => setAll(true)}>
-            {total() - shown().length} more need your call
-          </button>
-        </Show>
       </Show>
     </div>
   );
@@ -1135,8 +1147,8 @@ const ASK_GROUPS: { kind: Ask; title: string; note: (n: number, source: string) 
   { kind: "guess", title: "Not sure", note: () => "If you don't answer, the agent's guess (with a ring) is used." },
 ];
 
-/** Questions shown at first when there are many. */
-const ASK_PEEK = 6;
+/** The files shown at first in each group of "Your call" when the group is long. */
+const ASK_PEEK = 3;
 
 /** The places in the drawer for small places. */
 function SmallPlaces(props: { at: { x: number; y: number }; drawers: Drawer[]; onGo: (key: string) => void; onLight: (key: string) => void; onClose: () => void }) {
