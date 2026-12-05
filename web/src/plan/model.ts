@@ -163,6 +163,8 @@ export const isMine = (item: PlanItem) => item.note === "edited by user" || item
 // ---------------------------------------------------------------- the list
 
 export const nameOf = (item: PlanItem) => item.newName ?? basename(item.file);
+/** A file can get a new name when the plan moves it (or leaves it where it is with that name). Not a file to delete. */
+export const canRename = (item: PlanItem) => item.status === "pending" && !item.delete;
 export const extOf = (name: string) => (/\.([^.]+)$/.exec(name)?.[1] ?? "").toLowerCase();
 
 const byName = (a: PlanItem, b: PlanItem) => nameOf(a).localeCompare(nameOf(b), undefined, { numeric: true, sensitivity: "base" });

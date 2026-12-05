@@ -1,7 +1,7 @@
 import type { PlaceInfo, PlanItem, TrashStatus } from "@contract";
 import { For, Show, createMemo, createSignal, onSettled } from "solid-js";
 import { basename, plural } from "../format";
-import { KEEP, TRASH, drawerOf, hueOfKey, nameOf, tint } from "./model";
+import { KEEP, TRASH, canRename, drawerOf, hueOfKey, nameOf, tint } from "./model";
 
 /** The end of a long path: "…/Finance/Receipts". */
 function short(path: string): string {
@@ -167,7 +167,7 @@ export function Picker(props: {
             <button type="button" class="pk-opt plain" onClick={() => setMode("folder")}>
               <span>Another folder…</span>
             </button>
-            <Show when={one()?.status === "pending" && !one()?.delete}>
+            <Show when={one() && canRename(one() as PlanItem)}>
               <button type="button" class="pk-opt plain" onClick={() => setMode("rename")}>
                 <span>Rename…</span>
                 <small>{one()?.newName ? "renamed" : ""}</small>
