@@ -168,25 +168,31 @@ mark { padding: 0 1px; border-radius: 3px; background: color-mix(in oklch, var(-
 .ask-head b { flex: none; font-weight: 650; }
 .ask-head span { font-weight: 500; color: var(--muted); }
 .ask-head[aria-expanded="false"] { padding-bottom: 6px; border-radius: 12px; }
-.askrow { position: relative; display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; align-items: center; gap: 10px; min-height: 44px; padding: 3px 12px 3px 16px; transition: opacity 160ms; }
+/* A group of "Your call": why its files need you, and what happens if you don't answer. */
+.ask-sub { display: flex; align-items: baseline; gap: 8px; min-width: 0; padding: 8px 16px 1px 44px; font-size: 11px; }
+.ask-sub b { flex: none; font-weight: 650; color: var(--warn); }
+.ask-sub span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+/* The name keeps at least 30% of the row (up to 180px): the answers get shorter first. */
+.askrow { position: relative; display: grid; grid-template-columns: 18px minmax(min(30%, 180px), 1fr) minmax(0, auto); align-items: center; gap: 10px; min-height: 44px; padding: 3px 12px 3px 16px; transition: opacity 160ms; }
 .askrow::after { content: ""; position: absolute; right: -12px; top: 50%; width: 10px; height: 10px; margin-top: -7px; border: 2px dashed var(--pc); border-radius: 50%; background: var(--bg); }
 .askrow:focus-visible { outline: 3px solid var(--focus); outline-offset: -3px; border-radius: 10px; }
 .askrow .file-icon { width: 16px; height: 19px; }
 .askrow .t { min-width: 0; }
-/* The name gets the ellipsis, so the badge after it is always shown in full. */
 .askrow .t b { display: flex; align-items: baseline; min-width: 0; white-space: nowrap; font-size: 13px; font-weight: 600; }
 .askrow .t b .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.askrow .t b em { flex: none; margin-left: 8px; padding: 0 6px; border-radius: 6px; background: var(--well); color: var(--muted); font-size: 10.5px; font-style: normal; font-weight: 650; }
-.askrow .t b em.badge-clash, .askrow .t b em.badge-problem { background: color-mix(in srgb, var(--warn-fill) 22%, transparent); color: var(--warn); }
 .askrow .t > span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.5px; color: var(--muted); }
-.askrow .opts { display: flex; gap: 5px; align-items: center; }
-.askrow .opts .undecided { padding: 0 4px 0 2px; color: var(--muted); font-size: 11.5px; font-style: italic; white-space: nowrap; }
+.askrow .opts { display: flex; gap: 5px; align-items: center; justify-content: flex-end; min-width: 0; }
+/* The place used just now is the same answer on every row: it shows only on the row you point to. */
+.askrow .ans.later { display: none; }
+.askrow:hover .ans.later, .askrow:focus-within .ans.later { display: inline-flex; }
 .askrow.undecided::after { border-style: dotted; }
 .ans { gap: 6px; min-height: 0; height: 26px; padding: 0 10px 0 8px; border-radius: 13px; background: color-mix(in oklch, var(--pc) 12%, var(--control)); box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--pc) 35%, transparent); font-size: 12.5px; font-weight: 550; }
-.ans::before { content: ""; width: 8px; height: 8px; border-radius: 2.5px; background: var(--pc); }
+.ans { min-width: 0; max-width: 180px; }
+.ans > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.ans::before { content: ""; flex: none; width: 8px; height: 8px; border-radius: 2.5px; background: var(--pc); }
 .ans:hover:not(:disabled) { background: color-mix(in oklch, var(--pc) 22%, var(--control)); }
 .ans.dflt { box-shadow: inset 0 0 0 1.5px var(--pc); }
-.ans.other { --pc: var(--faint); padding: 0 9px; }
+.ans.other { --pc: var(--faint); flex: none; padding: 0 9px; }
 .ans.other::before { display: none; }
 
 /* No questions: one line, not a box. */
@@ -325,4 +331,4 @@ mark { padding: 0 1px; border-radius: 3px; background: color-mix(in oklch, var(-
 .desk.narrow .find { width: 100%; margin-left: 0; }
 .desk.narrow .frow b, .desk.narrow .name-edit { max-width: 45vw; }
 .desk.narrow .askrow { grid-template-columns: 18px minmax(0, 1fr); padding-block: 6px; }
-.desk.narrow .askrow .opts { grid-column: 2; flex-wrap: wrap; }
+.desk.narrow .askrow .opts { grid-column: 2; flex-wrap: wrap; justify-content: flex-start; }

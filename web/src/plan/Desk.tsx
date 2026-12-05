@@ -976,9 +976,10 @@ function DoneState(props: { item: PlanItem; busy: boolean; onPutBack: () => void
 }
 
 /**
- * Files that need your call, one line each. The choice with a ring is what tidybot does when you
- * don't answer. A file with no place, or one that can't move, has no ring: nobody decided, and it
- * stays only because nothing happens to it. "Leave it" is a decision, like the other answers.
+ * Files that need your call, in groups by why they need it, one line each. Each group's heading
+ * says once what happens if you don't answer. The choice with a ring is what tidybot does then. A
+ * file with no place, or one that can't move, has no ring: nobody decided, and it stays only
+ * because nothing happens to it. "Leave it" is a decision, like the other answers.
  * A dashed chute goes from each to its drawer; a dotted one when nothing is decided.
  */
 function AskStrip(props: {
@@ -1005,14 +1006,91 @@ function AskStrip(props: {
   folded: boolean;
   onFold: () => void;
 }) {
-  const BADGE: Record<Ask, string> = { guess: "", none: "no place fits", clash: "same name", problem: "can't move" };
   const label = (key: string) => (key === KEEP ? "Leave it" : key === TRASH ? "Delete" : (props.drawer(key)?.name ?? (key.startsWith("place:") ? key.slice(6) : basename(key.slice(5)))));
   const total = () => props.items.length;
-  const someUndecided = () => props.items.some((i) => isUndecided(askOf(i)));
   const someRing = () => props.items.some((i) => !isUndecided(askOf(i)));
   // A long list of questions shows its first lines, like a long place.
   const [all, setAll] = createSignal(false);
   const shown = () => (all() || props.finding || total() <= ASK_PEEK + 2 ? props.items : props.items.slice(0, ASK_PEEK));
+  /** The groups with files shown, in the order of the list (the desk sorts the files by group). */
+  const kinds = createMemo(() => ASK_GROUPS.map((g) => g.kind).filter((k) => shown().some((i) => askOf(i) === k)));
+  const countOf = (kind: Ask) => props.items.filter((i) => askOf(i) === kind).length;
+  const groupOf = (kind: Ask) => ASK_GROUPS.find((g) => g.kind === kind) as (typeof ASK_GROUPS)[number];
+
+  const Row = (rp: { item: PlanItem }) => {
+    const item = rp.item;
+    const kind = () => askOf(item) as Ask;
+    const open = () => isUndecided(kind());
+    const target = () => askTarget(item);
+    const why = () =>
+      kind() === "clash" ? clashText(item) : kind() === "problem" ? item.note : (item.reason ?? (kind() === "none" ? "The agent found no place for it." : ""));
+    /** A place used just now, as a second answer. The same for every file, so it shows only on the row you point to. */
+    const suggestion = () => props.recent.find((k) => k !== target() && k !== KEEP);
+    const Chip = (c: { k: string; text?: string; dflt?: boolean; later?: boolean; title?: string; onClick: () => void }) => (
+      <button
+        type="button"
+        class={["ans place", { dflt: !!c.dflt, later: !!c.later }]}
+        style={tint(props.colorOf(c.k))}
+        title={c.title ?? (c.dflt ? `${c.text ?? label(c.k)}: used if you don't answer` : (c.text ?? label(c.k)))}
+        disabled={props.busy}
+        onClick={() => c.onClick()}
+      >
+        <span>{c.text ?? label(c.k)}</span>
+      </button>
+    );
+    return (
+      <div
+        class={["askrow place", `k-${kind()}`, { lit: props.lit.has(target()), undecided: open() }]}
+        style={tint(props.colorOf(target()))}
+        tabindex="0"
+        data-nav
+        data-file={item.file}
+        data-key={target()}
+        title="Drag to a drawer, or pick"
+      >
+        <FileIcon name={nameOf(item)} />
+        <span class="t">
+          <b>
+            <Show
+              when={props.editing(item)}
+              fallback={
+                <span class={["nm", { ren: canRename(item) }]} title={canRename(item) ? `${nameOf(item)}\nClick to rename` : nameOf(item)}>
+                  {props.hl(nameOf(item))}
+                </span>
+              }
+            >
+              <NameEdit item={item} onRename={props.onRename} onClose={props.onEndEdit} />
+            </Show>
+          </b>
+          <span title={why()}>{props.hl(why())}</span>
+        </span>
+        <span class="opts">
+          <Show when={kind() === "guess"}>
+            <Chip k={target()} dflt onClick={() => void props.onMove([item], target())} />
+          </Show>
+          <Show when={kind() === "clash"}>
+            <Chip k={target()} text="Keep both" dflt title={`Used if you don't answer: the file gets a number, as in “${numbered(nameOf(item))}”`} onClick={() => void props.onRename(item, numbered(nameOf(item)))} />
+            <Show when={sameContent(item) && props.trash.enabled}>
+              <Chip k={TRASH} text="Delete this copy" onClick={() => void props.onMove([item], TRASH)} />
+            </Show>
+            <Chip k={target()} text="Rename…" title="Give it a name that is free there" onClick={() => props.onEdit(item)} />
+            <Chip k={KEEP} title={`Don't move it: it stays in ${props.source}`} onClick={() => void props.onMove([item], KEEP)} />
+          </Show>
+          <Show when={open()}>
+            <Chip k={KEEP} title={`Decide to keep it in ${props.source}. It leaves this list.`} onClick={() => void props.onMove([item], KEEP)} />
+            <Show when={item.status === "failed" && targetOf(item) !== KEEP}>
+              <Chip k={targetOf(item)} text="Try again" title={`Move it to ${label(targetOf(item))} again`} onClick={() => void props.onMove([item], targetOf(item))} />
+            </Show>
+          </Show>
+          <Show when={kind() !== "clash" && suggestion()}>{(k) => <Chip k={k()} later title={`${label(k())}: you used it just now`} onClick={() => void props.onMove([item], k())} />}</Show>
+          <button type="button" class="ans other" aria-label="Another place" title="Another place" disabled={props.busy} onClick={(e) => props.onPick(item, e.currentTarget)}>
+            …
+          </button>
+        </span>
+      </div>
+    );
+  };
+
   return (
     <div class="ask">
       <button type="button" class="ask-head" aria-expanded={props.folded ? "false" : "true"} title={props.folded ? "Show the files that need your call" : "Hide the files that need your call"} onClick={() => props.onFold()}>
@@ -1020,84 +1098,23 @@ function AskStrip(props: {
           <path d="m3.5 1.5 3.5 3.5-3.5 3.5" />
         </svg>
         <b>Your call · {total()}</b>
-        <span>
-          {someRing() && someUndecided()
-            ? "A ring marks what happens if you don't answer. Others stay for now."
-            : someRing()
-              ? "A ring marks what happens if you don't answer"
-              : "If you don't answer, they stay for now"}
-        </span>
+        <Show when={someRing()}>
+          <span>A ring marks what happens if you don't answer</span>
+        </Show>
       </button>
       <Show when={!props.folded}>
-        <For each={shown()}>
-          {(item) => {
-            const kind = () => askOf(item) as Ask;
-            const open = () => isUndecided(kind());
-            const target = () => askTarget(item);
-            const why = () =>
-              kind() === "clash" ? clashText(item) : kind() === "problem" ? item.note : (item.reason ?? (kind() === "none" ? "The agent found no place for it." : ""));
-            /** A place used just now, as a second answer. */
-            const suggestion = () => props.recent.find((k) => k !== target() && k !== KEEP);
-            const Chip = (c: { k: string; text?: string; dflt?: boolean; title?: string; onClick: () => void }) => (
-              <button type="button" class={["ans place", { dflt: !!c.dflt }]} style={tint(props.colorOf(c.k))} title={c.title ?? (c.dflt ? "Used if you don't answer" : undefined)} disabled={props.busy} onClick={() => c.onClick()}>
-                {c.text ?? label(c.k)}
-              </button>
-            );
-            return (
-              <div
-                class={["askrow place", `k-${kind()}`, { lit: props.lit.has(target()), undecided: open() }]}
-                style={tint(props.colorOf(target()))}
-                tabindex="0"
-                data-nav
-                data-file={item.file}
-                data-key={target()}
-                title="Drag to a drawer, or pick"
-              >
-                <FileIcon name={nameOf(item)} />
-                <span class="t">
-                  <b>
-                    <Show when={props.editing(item)} fallback={
-                        <span class={["nm", { ren: canRename(item) }]} title={canRename(item) ? "Click to rename" : undefined}>
-                          {props.hl(nameOf(item))}
-                        </span>
-                      }>
-                      <NameEdit item={item} onRename={props.onRename} onClose={props.onEndEdit} />
-                    </Show>
-                    <Show when={BADGE[kind()]}>
-                      <em class={`badge-${kind()}`}>{item.status === "failed" ? "failed" : BADGE[kind()]}</em>
-                    </Show>
-                  </b>
-                  <span title={why()}>{props.hl(why())}</span>
-                </span>
-                <span class="opts">
-                  <Show when={kind() === "guess"}>
-                    <Chip k={target()} dflt onClick={() => void props.onMove([item], target())} />
-                  </Show>
-                  <Show when={kind() === "clash"}>
-                    <Chip k={target()} text="Keep both" dflt title={`Used if you don't answer: the file gets a number, as in “${numbered(nameOf(item))}”`} onClick={() => void props.onRename(item, numbered(nameOf(item)))} />
-                    <Show when={sameContent(item) && props.trash.enabled}>
-                      <Chip k={TRASH} text="Delete this copy" onClick={() => void props.onMove([item], TRASH)} />
-                    </Show>
-                    <Chip k={target()} text="Rename…" title="Give it a name that is free there" onClick={() => props.onEdit(item)} />
-                    <Chip k={KEEP} title={`Don't move it: it stays in ${props.source}`} onClick={() => void props.onMove([item], KEEP)} />
-                  </Show>
-                  <Show when={open()}>
-                    <span class="undecided" title="Nobody decided about this file yet. It stays where it is until you choose.">
-                      Stays for now
-                    </span>
-                    <Chip k={KEEP} title={`Decide to keep it in ${props.source}. It leaves this list.`} onClick={() => void props.onMove([item], KEEP)} />
-                    <Show when={item.status === "failed" && targetOf(item) !== KEEP}>
-                      <Chip k={targetOf(item)} text="Try again" title={`Move it to ${label(targetOf(item))} again`} onClick={() => void props.onMove([item], targetOf(item))} />
-                    </Show>
-                  </Show>
-                  <Show when={kind() !== "clash" && suggestion()}>{(k) => <Chip k={k()} title="You used it just now" onClick={() => void props.onMove([item], k())} />}</Show>
-                  <button type="button" class="ans other" aria-label="Another place" title="Another place" disabled={props.busy} onClick={(e) => props.onPick(item, e.currentTarget)}>
-                    …
-                  </button>
-                </span>
+        <For each={kinds()}>
+          {(kind) => (
+            <>
+              <div class="ask-sub">
+                <b>
+                  {groupOf(kind).title} · {countOf(kind)}
+                </b>
+                <span>{groupOf(kind).note(countOf(kind), props.source)}</span>
               </div>
-            );
-          }}
+              <For each={shown().filter((i) => askOf(i) === kind)}>{(item) => <Row item={item} />}</For>
+            </>
+          )}
         </For>
         <Show when={shown().length < total()}>
           <button type="button" class="morerow" data-nav style={{ "--pc": "var(--warn-fill)" }} onClick={() => setAll(true)}>
@@ -1108,6 +1125,15 @@ function AskStrip(props: {
     </div>
   );
 }
+
+/** The groups of "Your call", in the order the desk sorts them (ASK_ORDER). Each says once what
+ * happens to its files if you don't answer. */
+const ASK_GROUPS: { kind: Ask; title: string; note: (n: number, source: string) => string }[] = [
+  { kind: "problem", title: "Can't move", note: (n, src) => `${n === 1 ? "It stays" : "They stay"} in ${src} until you choose.` },
+  { kind: "clash", title: "Same name", note: (n) => `A file with this name is already there. If you don't answer, ${n === 1 ? "the file gets" : "each file gets"} a number.` },
+  { kind: "none", title: "No place fits", note: (n, src) => `The agent found no place. ${n === 1 ? "It stays" : "They stay"} in ${src} until you choose.` },
+  { kind: "guess", title: "Not sure", note: () => "If you don't answer, the agent's guess (with a ring) is used." },
+];
 
 /** Questions shown at first when there are many. */
 const ASK_PEEK = 6;

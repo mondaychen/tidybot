@@ -6,7 +6,8 @@
 - **Web interface.** `tidybot ui` opens a local page where you review and change a plan, apply it,
   undo moves and search your files. A plan's page is a sorting desk: the files on the left, one
   drawer for each place on the right, and a chute from each place's files to its drawer. Files that
-  need your call come first, and each has a default that tidybot uses if you skip it. Click or drag a
+  need your call come first, in groups by why they need it, and each has a default that tidybot
+  uses if you skip it. Click or drag a
   file to change where it goes. To give a file a new name, click its name, or press R (or F2). Then
   type the name in its row. The extension stays. You can group the files by place, by file type or not at all. You can
   also edit places, rules, settings and sensitive-file exceptions there, and resolve interrupted moves. The page works only on this computer, with the
