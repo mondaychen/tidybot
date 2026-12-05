@@ -108,7 +108,7 @@ pnpm link --global      # puts `tidybot` on your PATH
 | `find <words...>` | Searches files by summary, keywords and name |
 | `places list \| add \| edit \| rm` | Places |
 | `rules`, `rules add \| rm`, `rules naming [style]` | General rules and naming style for the agent |
-| `config get \| set \| unset` | `source`, `excerptChars`, `previewChars`, `maxFiles`, `olderThan`, `skipOrganized`, `rename` (auto/always/off), `naming`, `extensionCase` (keep/lower), `historyMaxMoves`, `summariesMax` (0 = unlimited), `allowDelete`, `trashDir`, `maskPersonal` |
+| `config get \| set \| unset` | `source`, `excerptChars`, `previewChars`, `maxFiles`, `olderThan`, `skipOrganized`, `rename` (auto/always/off), `naming`, `extensionCase` (keep/lower), `historyMaxMoves`, `summariesMax` (0 = unlimited), `allowDelete`, `trashDir`, `confirmApply`, `maskPersonal` |
 | `compact` | Applies `historyMaxMoves` / `summariesMax` now and drops superseded summaries (also runs automatically after writes) |
 | `init [dir] [--copy-global]` | Creates per-project settings (see below) |
 | `status` | Active scope, counts, open plans, moves you can undo |
@@ -126,8 +126,9 @@ human-facing tasks without commands. The page has four parts:
   guesses, files with no place, name clashes and files that can't move. A ring marks what tidybot does
   if you skip one. Click a file (or press C) to change where it goes, or drag it to a drawer. You can
   also rename a file, or select many files with Cmd-click or Shift-click. Group the files by place,
-  by file type or not at all; the page remembers your choice. "Tidy up" shows what happens, and you
-  confirm. After that, one button puts the files back.
+  by file type or not at all; the page remembers your choice. "Tidy up" moves the files at once. To
+  see what happens and confirm first, turn on "Ask before Tidy up" in Settings (`confirmApply`).
+  After that, one button puts the files back.
 - **History:** your past plans. Put back all the files of a plan here, or single files on the plan's
   page. After you put back files, "Reopen as a new plan" makes a new plan with them, for review. The
   old plan stays as the record of what happened.

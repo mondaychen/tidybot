@@ -166,6 +166,7 @@ export interface Config {
   secretRules: CustomRule[];
   allowDelete: boolean;
   trashDir: string;
+  confirmApply: boolean;
   maskPersonal: PersonalKind[];
 }
 
@@ -183,6 +184,8 @@ export interface Status {
   rename: RenameMode;
   naming: string;
   trash: TrashStatus;
+  /** Ask before "Tidy up" applies a plan (the setting `confirmApply`). */
+  confirmApply: boolean;
   openPlans: PlanSummary[];
   undoableMoves: number;
   lastUndoablePlan: string | null;
@@ -262,6 +265,7 @@ export const SCALAR_KEYS = [
   "summariesMax",
   "allowDelete",
   "trashDir",
+  "confirmApply",
   "maskPersonal",
 ] as const;
 /** Settings changed with `config.set` (the others have their own procedures). */

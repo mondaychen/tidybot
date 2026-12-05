@@ -11,7 +11,8 @@
   file to change where it goes. To give a file a new name, click its name, or press R (or F2). Then
   type the name in its row. The extension stays. You can group the files by place, by file type or not at all. You can
   also edit places, rules, settings and sensitive-file exceptions there, and resolve interrupted moves. The page works only on this computer, with the
-  link that the command prints. See "Web interface" in the README.
+  link that the command prints. "Tidy up" applies the plan at once; to see what happens and confirm
+  first, turn on "Ask before Tidy up" in Settings (`config set confirmApply true`). See "Web interface" in the README.
 - **Reopen a plan.** `tidybot plan reopen <id>` copies an applied or discarded plan into a new open
   plan, so you can move its files again after `tidybot undo`. The old plan doesn't change. Only files
   that are back at their original path come into the new plan. For each other file, the output tells

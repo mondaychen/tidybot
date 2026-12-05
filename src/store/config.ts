@@ -50,6 +50,8 @@ const fields = {
   /** Folder deleted files are moved to, instead of the system Trash / Recycle Bin ("" = system).
    * Required on Linux. Files moved here can be undone like any move. */
   trashDir: z.string(),
+  /** In the web UI, show what moves and what is deleted, and ask, before "Tidy up" applies a plan. */
+  confirmApply: z.boolean(),
   /** Kinds of personal data replaced with a label in excerpts and summaries (see src/personal.ts). */
   maskPersonal: z.array(z.enum(PERSONAL_KINDS)),
 };
@@ -75,6 +77,7 @@ export const ConfigSchema = z.object({
   secretRules: fields.secretRules.default([]),
   allowDelete: fields.allowDelete.default(true),
   trashDir: fields.trashDir.default(""),
+  confirmApply: fields.confirmApply.default(false),
   maskPersonal: fields.maskPersonal.default([]),
 });
 export type Config = z.infer<typeof ConfigSchema>;
@@ -95,6 +98,7 @@ export const SCALAR_KEYS = [
   "summariesMax",
   "allowDelete",
   "trashDir",
+  "confirmApply",
   "maskPersonal",
 ] as const;
 export type ScalarKey = (typeof SCALAR_KEYS)[number];

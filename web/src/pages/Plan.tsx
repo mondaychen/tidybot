@@ -414,7 +414,8 @@ function PlanView(props: { plan: Plan; places: PlaceInfo[]; onChange: (plan: Pla
                 onClick={() => {
                   apply.clearError();
                   setError(undefined);
-                  void preview.run();
+                  // By default, Tidy up applies at once. The question shows only when the setting asks for it.
+                  void (app.status()?.confirmApply ? preview.run() : apply.run());
                 }}
               >
                 Tidy up
@@ -558,12 +559,12 @@ function ConfirmApply(props: { preview: ApplyPreview; plan: Plan; asks: number; 
           </For>
         </ul>
       </details>
-      <div class="row">
-        <button type="button" class="primary" disabled={props.busy} onClick={() => props.onApply()}>
-          {props.busy ? "Working…" : label()}
-        </button>
+      <div class="row end">
         <button type="button" disabled={props.busy} onClick={() => props.onCancel()}>
           Cancel
+        </button>
+        <button type="button" class="primary" disabled={props.busy} onClick={() => props.onApply()}>
+          {props.busy ? "Working…" : label()}
         </button>
       </div>
     </div>

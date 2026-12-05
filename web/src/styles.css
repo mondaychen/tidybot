@@ -248,6 +248,7 @@ main.alone { max-width: 460px; padding-top: 18vh; }
 .empty { margin: 14px 0; padding: 34px 24px; border-radius: var(--radius); background: var(--hover); box-shadow: inset 0 0 0 1px var(--line); color: var(--muted); text-align: center; text-wrap: balance; }
 .row { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin: 10px 0; }
 .row.tight { gap: 4px 8px; margin: 2px 0; }
+.row.end { justify-content: flex-end; }
 .spacer { flex: 1; }
 .stack { display: flex; flex-direction: column; gap: 12px; align-items: flex-start; margin: 10px 0; }
 .stack > label { display: flex; flex-direction: column; gap: 4px; max-width: 100%; font-size: 12.5px; font-weight: 500; color: var(--muted); }

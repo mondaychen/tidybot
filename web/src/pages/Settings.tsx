@@ -29,6 +29,12 @@ const GROUPS: { title: string; open: boolean; settings: Setting[] }[] = [
         editor: { kind: "text", placeholder: "14d" },
       },
       { key: "skipOrganized", label: "Skip files that are already in a place", help: "", editor: { kind: "switch" } },
+      {
+        key: "confirmApply",
+        label: "Ask before Tidy up",
+        help: "Show what moves and what is deleted, and ask before files move.",
+        editor: { kind: "switch" },
+      },
     ],
   },
   {

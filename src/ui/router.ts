@@ -136,6 +136,7 @@ export const router = api.router({
       rename: config.rename,
       naming: config.naming,
       trash: trashStatus(config),
+      confirmApply: config.confirmApply,
       openPlans: summaries((p) => planState(p) === "open"),
       undoableMoves: undoable.length,
       lastUndoablePlan: undoable.findLast((m) => m.planId)?.planId ?? null,
