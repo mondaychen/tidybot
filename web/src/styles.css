@@ -480,6 +480,11 @@ input[type="checkbox"].switch::before { content: ""; position: absolute; top: 2p
 input[type="checkbox"].switch:checked { background: var(--accent); background-image: none; box-shadow: inset 0 1px 2px oklch(0 0 0 / 18%), inset 0 0 0 1px color-mix(in oklch, var(--accent) 80%, black); }
 input[type="checkbox"].switch:checked::before { transform: translateX(14px); }
 
+/* A setting saves at once, and all settings are disabled while it saves. Most saves are fast,
+   so dim the controls only after 300 ms. A fast save then does not make the page blink. */
+.settings input:disabled { transition: box-shadow 120ms ease-out, background-color 200ms ease-out, opacity 120ms ease-out 300ms; }
+.settings button:disabled { transition: background-color 120ms ease-out, box-shadow 120ms ease-out, transform 120ms ease-out, opacity 120ms ease-out 300ms; }
+
 .tag { display: inline-block; padding: 0 8px; border-radius: 10px; background: var(--well); color: var(--muted); font-size: 11.5px; font-weight: 550; line-height: 19px; letter-spacing: 0; vertical-align: 2px; white-space: nowrap; }
 h1 .tag { vertical-align: 5px; margin-left: 4px; }
 .tag.unsure { background: var(--warn-soft); color: var(--warn); }
@@ -493,6 +498,8 @@ h1 .tag { vertical-align: 5px; margin-left: 4px; }
 main > * { animation: fade-in 220ms ease-out; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
+  /* Keep the delay, with no fade: a blink is more motion than a late dim. */
+  .settings :is(input, button):disabled { transition: opacity 0s 300ms !important; }
 }
 
 /* Narrow windows: the sidebar becomes a bar at the top. */
