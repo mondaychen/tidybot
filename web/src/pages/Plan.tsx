@@ -614,6 +614,7 @@ function Finish(props: { result: ApplyResult; decided: number; plan: Plan; drawe
   return (
     <section class="cleared" role="status">
       <svg class="ring" viewBox="0 0 64 64" aria-hidden="true">
+        <circle class="halo" cx="32" cy="32" r="29" />
         <circle cx="32" cy="32" r="29" />
         <path d="M20 33 l8 8 l16 -17" />
       </svg>

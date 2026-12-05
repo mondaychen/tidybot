@@ -241,7 +241,13 @@ export function Desk(props: {
     /** `ask`: a dashed chute for an ask with a default; `undecided`: a dotted one for an ask without. */
     kind: "tube" | "ask" | "undecided";
     off: boolean;
+    /** It came with the flow of Tidy up: it fades in. */
+    came?: boolean;
   }
+  /** In the flow of Tidy up: the chutes whose files left, and if each is a stub (its block was out of view). */
+  const held = new Map<string, boolean>();
+  /** In the flow of Tidy up, when the list has no blocks: where the chute of each place starts (no element: a stub). */
+  let anchors: Map<string, { el: HTMLElement | null; n: number }> | undefined;
   const [routes, setRoutes] = createSignal<Route[]>([]);
   const [below, setBelow] = createSignal(0);
   const ends = () => {
@@ -271,18 +277,21 @@ export function Desk(props: {
     // A drawer scrolled out of the cabinet gets its chute at the cabinet's edge.
     const C = cab.getBoundingClientRect();
     const out: Route[] = [];
-    const add = (el: Element, to: string, n: number, kind: Route["kind"], hover = false) => {
+    const add = (el: Element | null, to: string, n: number, kind: Route["kind"], hover = false) => {
       const target = drawerEl(to);
       if (!target) return;
-      const y = yOf(el, s.top);
+      const y = el ? yOf(el, s.top) : 0;
       const y1 = Math.max(C.top - s.top + 14, Math.min(C.bottom - s.top - 14, yOf(target, s.top)));
-      const off = y < lo || y > hi;
+      // In the flow of Tidy up, a chute stays a chute or a stub, as it was when its files left.
+      const off = !el || ((kind === "tube" && !hover ? held.get(to) : undefined) ?? (y < lo || y > hi));
       if (hover && off) return;
       // A block out of view keeps a stub at its drawer.
-      const d = off ? `M${x1 - 40} ${y1} L${x1} ${y1}` : path(x0, x1, y, y1);
-      out.push({ key: hover ? "_hover" : kind === "tube" ? to : `ask:${(el as HTMLElement).dataset.file}`, to, d, n, kind, off });
+      const d = off ? `M${x1 - 40} ${y1} L${x1} ${y1}` : path(x0, x1, Math.max(lo, Math.min(hi, y)), y1);
+      out.push({ key: hover ? "_hover" : kind === "tube" ? to : `ask:${(el as HTMLElement).dataset.file}`, to, d, n, kind, off, came: kind === "tube" && !hover && !!anchors });
     };
     if (view() === "place") for (const el of list.querySelectorAll<HTMLElement>(".blk[data-key]")) add(el, el.dataset.key ?? "", blockOf(el.dataset.key ?? "")?.items.length ?? 1, "tube");
+    // Without blocks, the list has chutes only in the flow of Tidy up: one from the first file of each place.
+    else if (anchors) for (const [to, a] of anchors) add(a.el?.isConnected ? a.el : null, to, a.n, "tube");
     const h = hoverRow();
     if (view() !== "place" && h?.isConnected && !flowing()) add(h, h.dataset.key ?? "", 1, "tube", true);
     for (const el of list.querySelectorAll<HTMLElement>(".askrow[data-key]")) add(el, el.dataset.key ?? "", 1, el.classList.contains("undecided") ? "undecided" : "ask");
@@ -642,11 +651,18 @@ export function Desk(props: {
     return ghost;
   };
 
-  // ---------------------------------------------------------------- apply: files fly to their drawers
+  // ---------------------------------------------------------------- apply: files go down their chutes
 
   const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  const nextFrame = () => new Promise((r) => requestAnimationFrame(r));
   /** Counts the flows; `settle` starts a new count, so a flow that is still running stops. */
   let run = 0;
+  /**
+   * Tidy up, as you see it. Each block of files empties into its chute: the rows go to the spout one by
+   * one and the block closes behind them, packets run down the chute, and the chute goes into the drawer
+   * after the last one. The drawer takes them and counts up. The chutes follow the blocks while the list
+   * closes. A block you can't see sends its packets from a stub at its drawer.
+   */
   async function flow() {
     if (matchMedia("(prefers-reduced-motion: reduce)").matches || !wide()) return;
     const me = ++run;
@@ -655,100 +671,229 @@ export function Desk(props: {
     setFlowing(true);
     light(null);
     list.scrollTo({ top: 0 });
-    await wait(80);
-    measure();
-    const { s, x0, x1 } = ends();
-    const L = list.getBoundingClientRect();
-    const mid = (L.top + L.bottom) / 2 - s.top;
+    held.clear();
+    anchors = undefined;
+    goals.clear();
     const moving = props.drawers.filter((d) => d.key !== KEEP && d.count > 0);
-    // In the place view each block has its chute. Otherwise a chute starts at the first file you see.
-    const flows = moving.map((d) => {
-      const rows = [...list.querySelectorAll<HTMLElement>(`.frow[data-key="${CSS.escape(d.key)}"]`)];
-      const first = rows.find((r) => {
-        const b = r.getBoundingClientRect();
-        return b.top >= L.top && b.bottom <= L.bottom;
-      });
-      const blk = list.querySelector<HTMLElement>(`.blk[data-key="${CSS.escape(d.key)}"]`);
-      const y = blk ? Math.max(L.top - s.top + 6, Math.min(L.bottom - s.top - 6, yOf(blk, s.top))) : first ? yOf(first, s.top) : mid;
-      const target = drawerEl(d.key);
-      return { d, path: path(x0, x1, y, target ? yOf(target, s.top) : mid), blk, rows: blk ? [...blk.querySelectorAll<HTMLElement>(".frow, .morerow")] : rows.slice(0, 30), target };
-    });
-    // The files leave the list as they leave the folder: their rows go out, then the space they took closes.
+    const slotOf = (key: string) => (isHidden(key) ? "_small" : key);
+    const slots = [...new Set(moving.map((d) => slotOf(d.key)))];
+    const count = (slot: string) => cab.querySelector<HTMLElement>(`.dr[data-key="${CSS.escape(slot)}"] .cnt`);
+    // The drawers that get files count up from zero: their numbers go out, and a faint 0 waits for the files.
+    for (const k of slots) count(k)?.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 120, fill: "forwards" });
+    await wait(130);
+    if (stopped()) return;
+    setTicks(Object.fromEntries(slots.map((k) => [k, 0])));
+    for (const k of slots) count(k)?.animate([{ opacity: 0 }, { opacity: 0.35 }], { duration: 160, fill: "forwards" });
+
+    // The chutes follow their blocks while the list closes.
+    let following = true;
+    const follow = () => {
+      if (stopped() || !following) return;
+      measure();
+      requestAnimationFrame(follow);
+    };
+    follow();
+
+    const ease = "cubic-bezier(0.4, 0, 0.2, 1)";
     const folds: Promise<unknown>[] = [];
-    const fold = (el: HTMLElement, delay: number, ms: number) => {
-      const cs = getComputedStyle(el);
-      // In the keyframes, not in the style: `settle` cancels the animation, and the element is as it was.
-      const a = el.animate(
-        [
-          { height: `${el.offsetHeight}px`, marginBottom: cs.marginBottom, paddingTop: cs.paddingTop, paddingBottom: cs.paddingBottom, opacity: 1, overflow: "hidden" },
-          { height: "0px", marginBottom: "0px", paddingTop: "0px", paddingBottom: "0px", opacity: 0, overflow: "hidden" },
-        ],
-        { duration: ms, delay, easing: "cubic-bezier(0.4, 0, 0.2, 1)", fill: "forwards" },
-      );
+    // In the keyframes, not in the style: `settle` cancels the animation, and the element is as it was.
+    const animate = (el: Element, frames: Keyframe[], o: KeyframeAnimationOptions) => {
+      const a = el.animate(frames, { easing: ease, fill: "forwards", ...o });
       folds.push(a.finished.catch(() => undefined));
     };
+    /** Close the space an element takes. `fade`: it goes out too. */
+    const fold = (el: HTMLElement, delay: number, ms: number, fade = true) => {
+      const cs = getComputedStyle(el);
+      animate(
+        el,
+        [
+          { height: `${el.offsetHeight}px`, minHeight: "0px", marginBottom: cs.marginBottom, paddingTop: cs.paddingTop, paddingBottom: cs.paddingBottom, overflow: "hidden", ...(fade ? { opacity: 1 } : {}) },
+          { height: "0px", minHeight: "0px", marginBottom: "0px", paddingTop: "0px", paddingBottom: "0px", overflow: "hidden", ...(fade ? { opacity: 0 } : {}) },
+        ],
+        { duration: ms, delay },
+      );
+    };
+
     // "Your call" goes first: after Tidy up, its files are in the other blocks.
     const askBox = list.querySelector<HTMLElement>(":scope > .ask");
     if (askBox) {
-      fold(askBox, 0, 380);
-      for (const g of desk.querySelectorAll('.chutes g[data-key^="ask:"]')) g.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 200, fill: "forwards" });
+      fold(askBox, 0, 320);
+      for (const g of desk.querySelectorAll('.chutes g[data-key^="ask:"]')) g.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, fill: "forwards" });
+      await wait(280);
+      if (stopped()) return;
     }
-    // Drawers that get files count up from zero. The files that stay are already there.
-    setTicks(Object.fromEntries(moving.map((d) => [isHidden(d.key) ? "_small" : d.key, 0])));
-    const gap = Math.min(140, 2400 / Math.max(1, flows.length));
+
+    const byPlace = view() === "place";
+    if (!byPlace) anchors = new Map();
+    const flows = moving.map((d) => {
+      const blk = byPlace ? list.querySelector<HTMLElement>(`.blk[data-key="${CSS.escape(d.key)}"]`) : null;
+      const rows = blk ? [...blk.querySelectorAll<HTMLElement>(".frow, .morerow")] : [...list.querySelectorAll<HTMLElement>(`.frow[data-key="${CSS.escape(d.key)}"]`)];
+      return { d, blk, rows, top: (blk ?? rows[0])?.getBoundingClientRect().top ?? Infinity };
+    });
+    // From the top of the list down.
+    flows.sort((a, b) => a.top - b.top);
+    const inView = (el: Element) => {
+      const L = list.getBoundingClientRect();
+      const b = el.getBoundingClientRect();
+      return b.bottom > L.top + 6 && b.top < L.bottom - 6;
+    };
+    /** How far apart the rows of a block leave, and how long one takes. */
+    const STEP = 70;
+    const OUT = 260;
+    /** The length of a packet, without its round ends. */
+    const DASH = 11;
+    const gap = Math.min(130, 2200 / Math.max(1, flows.length));
     await Promise.all(
       flows.map(async (f, i) => {
         await wait(i * gap);
         if (stopped()) return;
-        f.rows.forEach((row, j) => row.animate([{ opacity: 1, transform: "none" }, { opacity: 0, transform: "translateX(28px)" }], { duration: 380, delay: 120 + j * 90, fill: "forwards" }));
-        // A block closes after its last row went out, and its chute goes with it. Without blocks, each row closes.
-        const out = 120 + f.rows.length * 90 + 120;
-        if (f.blk) {
-          fold(f.blk, out, 380);
-          desk.querySelector(`.chutes g[data-key="${CSS.escape(f.d.key)}"]`)?.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 300, delay: out, fill: "forwards" });
-        } else f.rows.forEach((row, j) => fold(row, 120 + j * 90 + 380, 240));
-        const k = Math.max(2, Math.min(12, Math.round(Math.log2(f.d.count + 1) * 2)));
-        const pellets = Array.from({ length: k }, (_, j) => {
-          const p = document.createElement("div");
-          p.className = "pel place";
-          paint(p, f.d);
-          p.style.offsetPath = `path("${f.path}")`;
-          desk.append(p);
-          return p
-            .animate([{ offsetDistance: "0%", transform: "scale(.6)" }, { offsetDistance: "100%", transform: "scale(1)" }], { duration: 720, delay: j * 60, easing: "cubic-bezier(.5,0,.6,1)", fill: "forwards" })
-            .finished.then(() => p.remove());
-        });
-        await wait(720);
+        const key = f.d.key;
+        const seenRows = f.rows.filter(inView);
+        const start = f.blk ?? seenRows[0];
+        const seen = !!start && inView(start);
+        // The chute stays as it starts: a block that comes into view later keeps its stub.
+        held.set(key, !seen);
+        anchors?.set(key, { el: seen ? start : null, n: f.d.count });
+
+        // The rows go to the spout one by one, and the block closes behind them.
+        let drain = 0;
+        if (seen) {
+          const mid = start.getBoundingClientRect();
+          seenRows.forEach((row, j) => {
+            const at = 40 + Math.min(j, 10) * STEP;
+            const r = row.getBoundingClientRect();
+            const dy = f.blk ? (mid.top + mid.height / 2 - (r.top + r.height / 2)) * 0.2 : 0;
+            row.style.transformOrigin = "right center";
+            animate(
+              row,
+              [
+                { opacity: 1, transform: "none" },
+                { opacity: 0, transform: `translate(44px, ${dy}px) scale(0.96)` },
+              ],
+              { duration: OUT, delay: at, easing: "cubic-bezier(0.5, 0, 0.9, 0.6)" },
+            );
+            fold(row, at + 150, 240, false);
+            drain = Math.max(drain, at + 150);
+          });
+          for (const row of f.rows) if (!seenRows.includes(row)) fold(row, drain, 1);
+          if (f.blk) {
+            // What is left of the block: its name, if it shows, and its edges.
+            const name = f.blk.querySelector<HTMLElement>(".blk-name");
+            if (name?.offsetHeight) fold(name, drain, 240);
+            const cs = getComputedStyle(f.blk);
+            animate(
+              f.blk,
+              [
+                { marginBottom: cs.marginBottom, paddingTop: cs.paddingTop, paddingBottom: cs.paddingBottom, opacity: 1 },
+                { marginBottom: "0px", paddingTop: "0px", paddingBottom: "0px", opacity: 0 },
+              ],
+              { duration: 240, delay: drain },
+            );
+          }
+        } else if (f.blk) fold(f.blk, 0, 1);
+        else for (const row of f.rows) fold(row, 0, 1);
+
+        // The route of this chute is in the page one frame after the measure.
+        measure();
+        await nextFrame();
+        await nextFrame();
         if (stopped()) return;
-        f.target?.animate([{ transform: "none" }, { transform: "translateX(10px) scaleY(.94)" }, { transform: "none" }], { duration: 320 + k * 60, easing: "cubic-bezier(.3,1.6,.5,1)" });
-        tick(isHidden(f.d.key) ? "_small" : f.d.key, f.d.count, 300 + k * 60);
-        await Promise.all(pellets);
+        const g = desk.querySelector<SVGGElement>(`.chutes g[data-key="${CSS.escape(key)}"]`);
+        const pk = g?.querySelector<SVGPathElement>(".pk");
+        const target = drawerEl(key);
+        const slot = slotOf(key);
+        const k = Math.max(2, Math.min(12, Math.round(Math.log2(f.d.count + 1) * 2)));
+        /** When the first packet is at the drawer, and how long the packets take to come in after that. */
+        let arrive = 0;
+        let pour = 240;
+        let done = Promise.resolve<unknown>(undefined);
+        if (g && pk) {
+          // The paths have a length of 100, so the packets stay on the chute when it moves.
+          const len = Math.max(1, pk.getTotalLength());
+          const u = 100 / len;
+          const speed = Math.max(len, 320) / 540;
+          // The packets leave in step with the rows.
+          const space = Math.max(22, Math.min(48, (speed * drain) / (k - 1)));
+          const train = (k - 1) * space + DASH;
+          const dashes = `${Array.from({ length: k - 1 }, () => `${DASH * u} ${(space - DASH) * u}`).join(" ")} ${DASH * u} ${100 + train * u + 20}`.trim();
+          const from = (train + 5) * u;
+          // One long dash for the chute itself: it ends where the last packet is.
+          const whole = `${from + 110} ${from + 220}`;
+          const to = -100 - 5 * u;
+          const ms = (len + train + 10) / speed;
+          const o: KeyframeAnimationOptions = { duration: ms, delay: 60, easing: "linear", fill: "forwards" };
+          arrive = 60 + len / speed;
+          pour = train / speed + 160;
+          const a = pk.animate(
+            [
+              { visibility: "visible", strokeDasharray: dashes, strokeDashoffset: from },
+              { visibility: "visible", strokeDasharray: dashes, strokeDashoffset: to },
+            ],
+            o,
+          );
+          // The chute goes into the drawer behind the last packet.
+          for (const t of g.querySelectorAll(".tube, .core"))
+            t.animate(
+              [
+                { strokeDasharray: whole, strokeDashoffset: from },
+                { strokeDasharray: whole, strokeDashoffset: to },
+              ],
+              o,
+            );
+          done = a.finished.catch(() => undefined);
+        }
+        await wait(arrive);
+        if (stopped()) return;
+        // The drawer takes the files: it gives a little, its number lights up and counts.
+        if (target) {
+          target.classList.remove("take");
+          void target.offsetWidth;
+          target.classList.add("take");
+        }
+        count(slot)?.animate([{ opacity: 0.35 }, { opacity: 1 }], { duration: 160, fill: "forwards" });
+        tick(slot, f.d.count, pour);
+        await Promise.all([done, wait(pour)]);
       }),
     );
     await Promise.all(folds);
+    if (stopped()) return;
     // The result shows no chutes: the one from the files that stay goes too.
-    desk.querySelector(`.chutes g[data-key="${CSS.escape(KEEP)}"]`)?.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 240, fill: "forwards" });
+    desk.querySelector(`.chutes g[data-key="${CSS.escape(KEEP)}"]`)?.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 200, fill: "forwards" });
     keptHeight = list.querySelector<HTMLElement>(`.blk[data-key="${CSS.escape(KEEP)}"]`)?.offsetHeight ?? 0;
-    await wait(250);
+    await wait(180);
+    following = false;
   }
-  /** Count a drawer up to `add` more files. */
+  /** What each drawer counts up to in this flow: more than one place can go to "small places". */
+  const goals = new Map<string, number>();
+  const ticking = new Map<string, number>();
+  /** Count a drawer up by `add` more files. */
   function tick(key: string, add: number, ms: number) {
+    const me = run;
+    const id = (ticking.get(key) ?? 0) + 1;
+    ticking.set(key, id);
     const from = ticks()?.[key] ?? 0;
+    const to = (goals.get(key) ?? 0) + add;
+    goals.set(key, to);
     const t0 = performance.now();
     const step = (t: number) => {
-      const k = Math.min(1, (t - t0) / ms);
-      setTicks((all) => ({ ...all, [key]: Math.round(from + add * (1 - (1 - k) ** 3)) }));
+      // A newer count for this drawer, or the end of the flow, stops this one.
+      if (me !== run || ticking.get(key) !== id) return;
+      const k = Math.min(1, Math.max(0, (t - t0) / ms));
+      setTicks((all) => ({ ...all, [key]: Math.round(from + (to - from) * (1 - (1 - k) ** 3)) }));
       if (k < 1) requestAnimationFrame(step);
     };
     requestAnimationFrame(step);
   }
   function settle() {
     run++;
+    held.clear();
+    anchors = undefined;
     setFlowing(false);
     setTicks(undefined);
     // Only the flow's own animations: the result that comes with the new plan has CSS animations of its own.
     for (const a of desk.getAnimations({ subtree: true })) if (!(a instanceof CSSAnimation || a instanceof CSSTransition)) a.cancel();
-    for (const p of desk.querySelectorAll(".pel")) p.remove();
+    for (const el of desk.querySelectorAll(".dr.take")) el.classList.remove("take");
+    for (const el of list.querySelectorAll<HTMLElement>(".frow")) el.style.transformOrigin = "";
   }
   // A new plan (after apply, or a reload) shows its own numbers again.
   const planState = createMemo(() => props.plan.state);
@@ -1074,10 +1219,12 @@ export function Desk(props: {
         {/* By key: a re-measure makes new routes for the same chutes. */}
         <For each={routes()} keyed={(r) => r.key}>
           {(r) => (
-            <g class={["place", { off: r().off, lit: lit().has(r().to) }]} style={tint(colorOf(r().to))} data-key={r().key}>
+            <g class={["place", { off: r().off, lit: lit().has(r().to), came: r().came }]} style={tint(colorOf(r().to))} data-key={r().key}>
               <Show when={r().kind === "tube"} fallback={<path class={r().kind} d={r().d} />}>
-                <path class="tube" d={r().d} stroke-width={width(r().n) + 6} />
-                <path class="core" d={r().d} stroke-width={Math.max(2, width(r().n) * 0.34)} />
+                {/* A length of 100 for each: the flow of Tidy up moves dashes along them. */}
+                <path class="tube" d={r().d} pathLength="100" stroke-width={width(r().n) + 6} />
+                <path class="core" d={r().d} pathLength="100" stroke-width={Math.max(2, width(r().n) * 0.34)} />
+                <path class="pk" d={r().d} pathLength="100" />
               </Show>
             </g>
           )}

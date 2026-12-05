@@ -225,11 +225,14 @@ mark { padding: 0 1px; border-radius: 3px; background: color-mix(in oklch, var(-
 .chutes.dim g:not(.lit) path { opacity: 0.18; }
 .chutes g.lit .tube { stroke-opacity: 0.6; }
 .chutes g.off path { opacity: 0.55; }
+/* Tidy up: packets of files run down the chute. Hidden until the flow moves them. */
+.chutes .pk { visibility: hidden; stroke: var(--pc); stroke-width: 8; }
+.chutes g.off .pk { opacity: 1; }
+.chutes g.came { animation: fade-in 200ms ease-out; }
 .desk.done .chutes .tube { stroke-opacity: 0.22; }
 /* While the blocks open again after the result, their chutes wait; then they fade in at their new places. */
 .chutes g { transition: opacity 200ms ease-out; }
 .chutes.opening g { opacity: 0; transition: none; }
-.pel { position: absolute; left: 0; top: 0; z-index: 3; width: 16px; height: 10px; border-radius: 3px; background: var(--pc); box-shadow: 0 0 0 1.5px var(--bg); offset-rotate: auto; pointer-events: none; }
 
 /* Right: the cabinet, one drawer for each place in this plan. */
 .cab { grid-column: 3; display: flex; flex-direction: column; gap: var(--gap, 6px); padding: 12px; overflow-y: auto; scrollbar-width: thin;
@@ -276,6 +279,10 @@ mark { padding: 0 1px; border-radius: 3px; background: color-mix(in oklch, var(-
 .cleared .ring circle { fill: var(--good-soft); stroke: var(--good); stroke-width: 2.5; }
 .cleared .ring path { fill: none; stroke: var(--good); stroke-width: 3.5; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 30; animation: draw 420ms ease-out 160ms backwards; }
 @keyframes ring-in { from { opacity: 0; transform: scale(0.6); } }
+/* One ring goes out from the check, like a ripple. */
+.cleared .ring { overflow: visible; }
+.cleared .ring .halo { fill: none; stroke-width: 2; opacity: 0; transform-box: fill-box; transform-origin: center; animation: halo 720ms cubic-bezier(0.2, 0.6, 0.3, 1) 260ms backwards; }
+@keyframes halo { from { opacity: 0.5; transform: scale(1); } to { opacity: 0; transform: scale(1.75); } }
 @keyframes draw { from { stroke-dashoffset: 30; } }
 .cleared > :not(.ring) { animation: rise 340ms var(--ease) backwards; }
 .cleared > :nth-child(2) { animation-delay: 200ms; }
@@ -326,6 +333,10 @@ mark { padding: 0 1px; border-radius: 3px; background: color-mix(in oklch, var(-
 /* A drawer that just got a file from "Your call". */
 .dr.got { animation: got 480ms var(--ease); }
 @keyframes got { 35% { transform: scale(1.04); background: color-mix(in oklab, var(--pc) 18%, var(--card-solid)); } }
+
+/* A drawer that takes its files in the flow of Tidy up: the packets push it in a little, and it shows its color. */
+.dr.take { animation: take 520ms var(--ease); }
+@keyframes take { 22% { transform: translateX(7px) scaleY(0.96); background: color-mix(in oklab, var(--pc) 24%, var(--card-solid)); } }
 
 /* What you drag. */
 .ghost { position: fixed; z-index: 1000; max-width: 280px; padding: 7px 12px 7px 10px; overflow: hidden; border-radius: 10px; background: var(--card-solid); pointer-events: none;
