@@ -102,8 +102,10 @@ export function Desk(props: {
   recent: string[];
   actions: DeskActions;
   ref: (handle: DeskHandle) => void;
-  /** Shown over the desk (the end card). */
-  overlay?: JSX.Element;
+  /** Tidy up is done: the list shows only the files that stayed where they were, and `result` under them. */
+  cleared: boolean;
+  /** What Tidy up did. The list shows it while `cleared`. */
+  result?: JSX.Element;
 }) {
   let desk!: HTMLDivElement;
   let list!: HTMLDivElement;
@@ -189,7 +191,8 @@ export function Desk(props: {
   };
   const blocks = createMemo((): Block[] => {
     const cmp = SORTS[sort()];
-    const hits = rest().filter((i) => matches(i, query()));
+    // Just after Tidy up, the files that went somewhere are gone from the list, as they are from the folder.
+    const hits = rest().filter((i) => matches(i, query()) && (!props.cleared || drawerOf(i) === KEEP));
     if (view() === "none") return hits.length ? [{ key: "all", items: [...hits].sort(cmp) }] : [];
     if (view() === "type") {
       const by = new Map<string, PlanItem[]>();
@@ -663,8 +666,28 @@ export function Desk(props: {
       const blk = list.querySelector<HTMLElement>(`.blk[data-key="${CSS.escape(d.key)}"]`);
       const y = blk ? Math.max(L.top - s.top + 6, Math.min(L.bottom - s.top - 6, yOf(blk, s.top))) : first ? yOf(first, s.top) : mid;
       const target = drawerEl(d.key);
-      return { d, path: path(x0, x1, y, target ? yOf(target, s.top) : mid), rows: blk ? [...blk.querySelectorAll<HTMLElement>(".frow, .morerow")] : rows.slice(0, 30), target };
+      return { d, path: path(x0, x1, y, target ? yOf(target, s.top) : mid), blk, rows: blk ? [...blk.querySelectorAll<HTMLElement>(".frow, .morerow")] : rows.slice(0, 30), target };
     });
+    // The files leave the list as they leave the folder: their rows go out, then the space they took closes.
+    const folds: Promise<unknown>[] = [];
+    const fold = (el: HTMLElement, delay: number, ms: number) => {
+      const cs = getComputedStyle(el);
+      // In the keyframes, not in the style: `settle` cancels the animation, and the element is as it was.
+      const a = el.animate(
+        [
+          { height: `${el.offsetHeight}px`, marginBottom: cs.marginBottom, paddingTop: cs.paddingTop, paddingBottom: cs.paddingBottom, opacity: 1, overflow: "hidden" },
+          { height: "0px", marginBottom: "0px", paddingTop: "0px", paddingBottom: "0px", opacity: 0, overflow: "hidden" },
+        ],
+        { duration: ms, delay, easing: "cubic-bezier(0.4, 0, 0.2, 1)", fill: "forwards" },
+      );
+      folds.push(a.finished.catch(() => undefined));
+    };
+    // "Your call" goes first: after Tidy up, its files are in the other blocks.
+    const askBox = list.querySelector<HTMLElement>(":scope > .ask");
+    if (askBox) {
+      fold(askBox, 0, 380);
+      for (const g of desk.querySelectorAll('.chutes g[data-key^="ask:"]')) g.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 200, fill: "forwards" });
+    }
     // Drawers that get files count up from zero. The files that stay are already there.
     setTicks(Object.fromEntries(moving.map((d) => [isHidden(d.key) ? "_small" : d.key, 0])));
     const gap = Math.min(140, 2400 / Math.max(1, flows.length));
@@ -672,7 +695,13 @@ export function Desk(props: {
       flows.map(async (f, i) => {
         await wait(i * gap);
         if (stopped()) return;
-        f.rows.forEach((row, j) => row.animate([{ opacity: 1, transform: "none" }, { opacity: 0.2, transform: "translateX(28px)" }], { duration: 380, delay: 120 + j * 90, fill: "forwards" }));
+        f.rows.forEach((row, j) => row.animate([{ opacity: 1, transform: "none" }, { opacity: 0, transform: "translateX(28px)" }], { duration: 380, delay: 120 + j * 90, fill: "forwards" }));
+        // A block closes after its last row went out, and its chute goes with it. Without blocks, each row closes.
+        const out = 120 + f.rows.length * 90 + 120;
+        if (f.blk) {
+          fold(f.blk, out, 380);
+          desk.querySelector(`.chutes g[data-key="${CSS.escape(f.d.key)}"]`)?.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 300, delay: out, fill: "forwards" });
+        } else f.rows.forEach((row, j) => fold(row, 120 + j * 90 + 380, 240));
         const k = Math.max(2, Math.min(12, Math.round(Math.log2(f.d.count + 1) * 2)));
         const pellets = Array.from({ length: k }, (_, j) => {
           const p = document.createElement("div");
@@ -691,6 +720,8 @@ export function Desk(props: {
         await Promise.all(pellets);
       }),
     );
+    await Promise.all(folds);
+    keptHeight = list.querySelector<HTMLElement>(`.blk[data-key="${CSS.escape(KEEP)}"]`)?.offsetHeight ?? 0;
     await wait(250);
   }
   /** Count a drawer up to `add` more files. */
@@ -708,12 +739,57 @@ export function Desk(props: {
     run++;
     setFlowing(false);
     setTicks(undefined);
-    for (const a of desk.getAnimations({ subtree: true })) a.cancel();
+    // Only the flow's own animations: the result that comes with the new plan has CSS animations of its own.
+    for (const a of desk.getAnimations({ subtree: true })) if (!(a instanceof CSSAnimation || a instanceof CSSTransition)) a.cancel();
     for (const p of desk.querySelectorAll(".pel")) p.remove();
   }
   // A new plan (after apply, or a reload) shows its own numbers again.
   const planState = createMemo(() => props.plan.state);
   createEffect(planState, () => settle(), { defer: true });
+
+  /** The blocks open again after the result ("See what moved"). Their chutes wait, then come at their new places. */
+  const [opening, setOpening] = createSignal(false);
+  /** The height of the files that stay, at the end of the flow: the answers from "Your call" join them after it. */
+  let keptHeight: number | undefined;
+  let wasCleared = props.cleared;
+  createEffect(
+    () => props.cleared,
+    (now) => {
+      if (wasCleared && !now) void open();
+      if (!wasCleared && now) void grow();
+      wasCleared = now;
+    },
+  );
+  async function grow() {
+    const from = keptHeight;
+    keptHeight = undefined;
+    if (from === undefined || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    await new Promise((r) => requestAnimationFrame(r));
+    const blk = list.querySelector<HTMLElement>(`.blk[data-key="${CSS.escape(KEEP)}"]`);
+    if (!blk || blk.offsetHeight === from) return;
+    const a = blk.animate([{ height: `${from}px`, overflow: "hidden" }, { height: `${blk.offsetHeight}px`, overflow: "hidden" }], { duration: 320, easing: "cubic-bezier(0.22, 1, 0.36, 1)" });
+    await a.finished.catch(() => undefined);
+    remeasure();
+  }
+  async function open() {
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    setOpening(true);
+    await new Promise((r) => requestAnimationFrame(r));
+    const blks = [...list.querySelectorAll<HTMLElement>(".blk")].filter((b) => b.dataset.key !== KEEP);
+    const anims = blks.map((b, i) => {
+      const cs = getComputedStyle(b);
+      return b.animate(
+        [
+          { height: "0px", marginBottom: "0px", paddingTop: "0px", paddingBottom: "0px", opacity: 0, overflow: "hidden" },
+          { height: `${b.offsetHeight}px`, marginBottom: cs.marginBottom, paddingTop: cs.paddingTop, paddingBottom: cs.paddingBottom, opacity: 1, overflow: "hidden" },
+        ],
+        { duration: 360, delay: Math.min(i, 8) * 70, easing: "cubic-bezier(0.22, 1, 0.36, 1)", fill: "backwards" },
+      ).finished;
+    });
+    await Promise.all(anims.map((a) => a.catch(() => undefined)));
+    measure();
+    setOpening(false);
+  }
 
   // ---------------------------------------------------------------- parts
 
@@ -973,6 +1049,7 @@ export function Desk(props: {
             </div>
           </Show>
           <For each={blocks().map((b) => b.key)}>{(k) => <BlockView k={k} />}</For>
+          <Show when={props.cleared}>{props.result}</Show>
           <Show when={query() && !found()}>
             <div class="empty">
               <b>No file matches “{q().trim()}”.</b>Find looks at file names, new names and the agent's reasons.
@@ -986,11 +1063,11 @@ export function Desk(props: {
         </div>
       </section>
 
-      <svg class={["chutes", { dim: lit().size > 0 }]} aria-hidden="true">
+      <svg class={["chutes", { dim: lit().size > 0, opening: opening() }]} aria-hidden="true">
         {/* By key: a re-measure makes new routes for the same chutes. */}
         <For each={routes()} keyed={(r) => r.key}>
           {(r) => (
-            <g class={["place", { off: r().off, lit: lit().has(r().to) }]} style={tint(colorOf(r().to))}>
+            <g class={["place", { off: r().off, lit: lit().has(r().to) }]} style={tint(colorOf(r().to))} data-key={r().key}>
               <Show when={r().kind === "tube"} fallback={<path class={r().kind} d={r().d} />}>
                 <path class="tube" d={r().d} stroke-width={width(r().n) + 6} />
                 <path class="core" d={r().d} stroke-width={Math.max(2, width(r().n) * 0.34)} />
@@ -1084,7 +1161,6 @@ export function Desk(props: {
           />
         )}
       </Show>
-      {props.overlay}
     </div>
   );
 

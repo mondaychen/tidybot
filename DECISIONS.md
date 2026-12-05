@@ -584,8 +584,11 @@ redesigned the rest for a CLI that an agent drives. Open questions are collected
       arrows) were removed because nobody used them; only `/` (Find) stays.
     - **Apply still takes two steps** (#32). "Tidy up" shows the server's preview, then the user confirms.
       The files fly to their drawers while the server moves them. The animation shows nothing that the
-      server reports: `apply` sends no progress. The end card counts what the result says, and has "Put
-      back".
+      server reports: `apply` sends no progress. The files leave the list as they leave the folder:
+      their rows go out, then their blocks close. Then the result comes in the list, under the files that
+      stayed. It counts what the result says, and has "Put back". "See what moved" opens the blocks again,
+      each file with its own "Put back". A card over the desk was too sudden: the rows snapped back, the
+      counts changed and the card came, all in one frame.
     - **Narrow windows** put the drawers above the files and show no chutes. Each block then shows its
       place's name.
 

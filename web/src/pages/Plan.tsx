@@ -9,7 +9,7 @@ import { ConfirmButton, ErrorText, Loaded, PathText, createAction, errorMessage 
 import { basename, countsText, dateTime, describeTrash, isDone, listing, planStatus, plural, relative, when } from "../format";
 import { Desk, type DeskHandle } from "../plan/Desk";
 import { type PickAt, Picker } from "../plan/Picker";
-import { type Drawer, KEEP, TRASH, askOf, drawerOf, drawers, isMine, isUndecided, moveTo, nameOf, tint } from "../plan/model";
+import { type Drawer, KEEP, TRASH, askOf, drawerOf, drawers, isMine, isUndecided, moveTo, nameOf } from "../plan/model";
 import "../plan/plan.css";
 
 export function PlanPage() {
@@ -310,7 +310,8 @@ function PlanView(props: { plan: Plan; places: PlaceInfo[]; onChange: (plan: Pla
           putBack: (item) => void putBack(item),
           pick: (files, at) => setPicking({ files: files.map((f) => f.file), at }),
         }}
-        overlay={
+        cleared={!!finish()}
+        result={
           <Show when={finish()}>
             {(f) => <Finish result={f().result} decided={f().decided} plan={plan()} drawers={shelf()} onUndone={props.onReload} onClose={() => setFinish(undefined)} />}
           </Show>
@@ -597,20 +598,25 @@ function ConfirmApply(props: { preview: ApplyPreview; plan: Plan; asks: number; 
   );
 }
 
-/** The end card: how many files went where. Put them all back, or close it to see the plan. */
+/**
+ * What Tidy up did, in the list where the files were: the files that stayed are above it. "See what moved"
+ * closes it, and the list shows every file of the plan again, each with a way to put it back.
+ */
 function Finish(props: { result: ApplyResult; decided: number; plan: Plan; drawers: Drawer[]; onUndone: () => void; onClose: () => void }) {
   const src = () => basename(props.plan.source);
   const moved = () => props.result.moved.length;
   const deleted = () => props.result.trashed.length;
   const failed = () => props.result.failed.length;
-  const stayed = () => props.plan.items.filter((i) => drawerOf(i) === KEEP).length - failed();
-  const went = () => props.drawers.filter((d) => d.key !== KEEP && d.count > 0).sort((a, b) => b.count - a.count);
-  const strip = () => went().slice(0, went().length > 8 ? 7 : 8);
-  const more = () => went().slice(strip().length);
-  const places = () => went().filter((d) => d.key !== TRASH).length;
+  /** The files the list shows above the result: they stayed, or they could not move. */
+  const here = () => props.plan.items.filter((i) => drawerOf(i) === KEEP).length;
+  const stayed = () => here() - failed();
+  const places = () => props.drawers.filter((d) => d.key !== KEEP && d.key !== TRASH && d.count > 0).length;
   return (
-    <section class="finish" role="status">
-      <div class="eyebrow">Plan applied</div>
+    <section class="cleared" role="status">
+      <svg class="ring" viewBox="0 0 64 64" aria-hidden="true">
+        <circle cx="32" cy="32" r="29" />
+        <path d="M20 33 l8 8 l16 -17" />
+      </svg>
       <h2>{failed() || stayed() > 0 ? `${plural(moved() + deleted(), "file")} tidied.` : `${src()} is clear.`}</h2>
       <p>
         <b>{moved()}</b> {moved() === 1 ? "file" : "files"} went to <b>{places()}</b> {places() === 1 ? "place" : "places"}
@@ -619,41 +625,25 @@ function Finish(props: { result: ApplyResult; decided: number; plan: Plan; drawe
           and <b>{deleted()}</b> went to the trash
         </Show>
         .
-        <Show when={stayed() > 0}>
+        <Show when={here() > 0}>
           {" "}
-          {plural(stayed(), "file")} stayed in {src()}.
+          {here() === 1 ? "The file above is" : `The ${here()} files above are`} still in {src()}.
         </Show>
         <Show when={props.decided}>
           {" "}
           You decided <b>{props.decided}</b>; the agent did the rest.
         </Show>
       </p>
-      <div class="strip">
-        {/* By key: the drawers are made again each time the plan changes. */}
-        <For each={strip()} keyed={(d) => d.key}>
-          {(d) => (
-            <div class="place" style={tint(d())}>
-              <b>{d().count}</b>
-              <span>{d().name}</span>
-            </div>
-          )}
-        </For>
-        <Show when={more().length}>
-          <div style={{ "--pc": "var(--faint)" }}>
-            <b>{more().reduce((s, d) => s + d.count, 0)}</b>
-            <span>+{more().length} more</span>
-          </div>
-        </Show>
-      </div>
       <Show when={failed()}>
-        <ApplyResultView result={props.result} />
+        <div class="failed">
+          <ApplyResultView result={props.result} />
+        </div>
       </Show>
       <div class="actions">
         <button type="button" class="primary" onClick={() => props.onClose()}>
-          Done
+          See what moved
         </button>
         <UndoPlan planId={props.plan.id} counts={props.plan.counts} onUndone={props.onUndone} />
-        <span class="spacer" />
         <a class="button quiet" href="/">
           Back to plans
         </a>
