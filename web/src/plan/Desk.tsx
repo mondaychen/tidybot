@@ -258,7 +258,12 @@ export function Desk(props: {
   };
 
   function measure() {
-    if (!wide() || !desk) return setRoutes([]);
+    // Just after Tidy up, only the files that stayed are in the list: a chute from them says nothing.
+    if (!wide() || !desk || props.cleared) {
+      setRoutes([]);
+      setBelow(0);
+      return;
+    }
     const { s, x0, x1 } = ends();
     const L = list.getBoundingClientRect();
     const lo = L.top - s.top + 6;
@@ -289,7 +294,7 @@ export function Desk(props: {
     cancelAnimationFrame(frame);
     frame = requestAnimationFrame(measure);
   };
-  createEffect(() => [blocks(), asks(), shown(), fit(), hoverRow(), flowing(), askFolded()], remeasure);
+  createEffect(() => [blocks(), asks(), shown(), fit(), hoverRow(), flowing(), askFolded(), props.cleared], remeasure);
 
   onSettled(() => {
     const ro = new ResizeObserver(() => {
@@ -721,6 +726,8 @@ export function Desk(props: {
       }),
     );
     await Promise.all(folds);
+    // The result shows no chutes: the one from the files that stay goes too.
+    desk.querySelector(`.chutes g[data-key="${CSS.escape(KEEP)}"]`)?.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 240, fill: "forwards" });
     keptHeight = list.querySelector<HTMLElement>(`.blk[data-key="${CSS.escape(KEEP)}"]`)?.offsetHeight ?? 0;
     await wait(250);
   }
@@ -947,7 +954,7 @@ export function Desk(props: {
   return (
     <div
       ref={desk}
-      class={["desk", { flowing: flowing(), narrow: !wide(), done: !props.editable }]}
+      class={["desk", { flowing: flowing(), narrow: !wide(), done: !props.editable, tidied: props.cleared }]}
       onPointerOver={onPointerOver}
       onPointerLeave={onPointerLeave}
     >

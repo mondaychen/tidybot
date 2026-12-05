@@ -267,6 +267,8 @@ mark { padding: 0 1px; border-radius: 3px; background: color-mix(in oklch, var(-
 
 .desk.flowing .frow, .desk.flowing .askrow, .desk.flowing .dr, .desk.flowing .morerow { pointer-events: none; }
 .desk.flowing .below { display: none; }
+/* Just after Tidy up there are no chutes, so the blocks have no spouts. */
+.desk.tidied .blk.place::after { display: none; }
 
 /* What Tidy up did, in the list where the files were. It comes in after the files went out. */
 .cleared { display: flex; flex-direction: column; align-items: center; padding: 36px 24px 24px; text-align: center; text-wrap: balance; }
