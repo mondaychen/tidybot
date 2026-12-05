@@ -2,8 +2,8 @@ node_modules
 dist
 *.log
 
-# e2e fixture and suite, kept out of the repo until they move to their own
-tidybot-e2e/
+# Link to the private e2e repo (../tidybot-e2e)
+/e2e
 .preview/
 
 # Local design artboards and screenshots
