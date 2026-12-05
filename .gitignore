@@ -9,3 +9,5 @@ tidybot-e2e/
 # Local design artboards and screenshots
 .artideck/
 shots/
+
+*.local
