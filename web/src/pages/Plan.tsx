@@ -119,12 +119,19 @@ function PlanView(props: { plan: Plan; places: PlaceInfo[]; onChange: (plan: Pla
     const before = items.map(stateOf);
     const undoable = items.every((i) => i.status === "pending" || i.status === "skipped");
     const files = items.map((i) => i.file);
-    if (!(await call(() => send(files, key)))) return false;
+    const held = items.length === 1 ? desk?.holdAsk(files[0] as string, key) : undefined;
+    const ok = await call(async () => {
+      const p = await send(files, key);
+      await held?.ready;
+      return p;
+    });
+    held?.done(ok);
+    if (!ok) return false;
     if (key !== KEEP) setRecent([key, ...recent().filter((k) => k !== key)].slice(0, 3));
     setSelected(new Set<string>());
     const what = items.length === 1 ? nameOf(items[0] as PlanItem) : plural(items.length, "file");
     say(`${what} ${where(key)}`, undoable ? () => void restore(before) : undefined);
-    if (items.length === 1) desk?.flash(files[0] as string);
+    if (!held && items.length === 1) desk?.flash(files[0] as string);
     return true;
   };
   /** Undo a change: each file gets back where it went, its name, and whether it needs your call. */
@@ -138,15 +145,18 @@ function PlanView(props: { plan: Plan; places: PlaceInfo[]; onChange: (plan: Pla
     const undoable = item.status === "pending" || item.status === "skipped";
     // The server can change the name (the extension stays, some characters can't be in a name): show the name it kept.
     let kept = name;
+    const held = desk?.holdAsk(item.file);
     const ok = await call(async () => {
       const p = await api.plans.retarget({ planId: plan().id, files: [item.file], target: { name } });
       const now = p.items.find((i) => i.file === item.file);
       if (now) kept = nameOf(now);
+      await held?.ready;
       return p;
     });
+    held?.done(ok);
     if (ok) {
       say(name ? `Renamed to ${kept}` : `${basename(item.file)} keeps its name`, undoable ? () => void restore(before) : undefined);
-      desk?.flash(item.file);
+      if (!held) desk?.flash(item.file);
     }
     return ok;
   };

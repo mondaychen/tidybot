@@ -34,6 +34,14 @@ import {
 } from "./model";
 import { NameEdit } from "./NameEdit";
 
+/** A decision in "Your call" while it animates. */
+export interface AskHold {
+  /** The row is closed: show the new plan now. */
+  ready: Promise<unknown>;
+  /** The change is done (ok) or refused (the row comes back). */
+  done: (ok: boolean) => void;
+}
+
 /** What the desk asks the page to do. Each resolves to false when the server refused it. */
 export interface DeskActions {
   /** Send files to a drawer (a place, a folder, the trash, or "keep"). */
@@ -51,6 +59,11 @@ export interface DeskHandle {
   focusFind: () => void;
   /** Show where a changed file is now: scroll to it and make it glow. */
   flash: (file: string) => void;
+  /**
+   * Call before a change to a file in "Your call" (`key`: the place it goes to; none for a rename). If the file
+   * has a row there, the row goes away with an animation and the list stays where it is. Undefined if there is no such row.
+   */
+  holdAsk: (file: string, key?: string) => AskHold | undefined;
   /** Stop the files flying, and show the plan as it is (apply failed). */
   settle: () => void;
 }
@@ -278,7 +291,7 @@ export function Desk(props: {
     });
     ro.observe(desk);
     ro.observe(cab);
-    props.ref({ flow, focusFind: () => find.focus(), flash: showFlash, settle });
+    props.ref({ flow, focusFind: () => find.focus(), flash: showFlash, holdAsk, settle });
     return () => {
       ro.disconnect();
       cancelAnimationFrame(frame);
@@ -490,6 +503,132 @@ export function Desk(props: {
     setFlash(file);
     requestAnimationFrame(() => list.querySelector(`[data-file="${CSS.escape(file)}"]`)?.scrollIntoView({ block: "nearest", behavior: "smooth" }));
     setTimeout(() => setFlash((f) => (f === file ? undefined : f)), 1100);
+  };
+
+  /**
+   * A decision in "Your call" does not scroll the list to the file's new place: that stops the flow of decisions.
+   * The row slides away and closes, a tag with the file's name flies to its drawer, and focus goes to the row
+   * that was after it (or before it, at the end).
+   */
+  const holdAsk = (file: string, key?: string): AskHold | undefined => {
+    const rows = () => [...list.querySelectorAll<HTMLElement>(".askrow[data-file]")];
+    const before = rows();
+    const i = before.findIndex((r) => r.dataset.file === file);
+    const row = before[i];
+    if (!row) return undefined;
+    const next = [...before.slice(i + 1), ...before.slice(0, i).reverse()].map((r) => r.dataset.file);
+    const had = new Set(before.map((r) => r.dataset.file));
+    const to = key ?? row.dataset.key ?? "";
+    const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    const anims: Animation[] = [];
+    let ghost: HTMLElement | undefined;
+    let ready: Promise<unknown> = Promise.resolve();
+    if (!still) {
+      // The row slides toward the drawers and fades, then closes. Its group title closes too if the row was the last one.
+      const close = (el: HTMLElement, slide: boolean) => {
+        const cs = getComputedStyle(el);
+        const open = { height: `${el.offsetHeight}px`, minHeight: "0px", paddingTop: cs.paddingTop, paddingBottom: cs.paddingBottom };
+        const shut = { height: "0px", minHeight: "0px", paddingTop: "0px", paddingBottom: "0px" };
+        const x = slide ? "translateX(32px)" : "none";
+        el.style.overflow = "hidden";
+        const a = el.animate(
+          [
+            { ...open, opacity: 1, transform: "none", offset: 0 },
+            { ...open, opacity: 0, transform: x, offset: 0.45 },
+            { ...shut, opacity: 0, transform: x, offset: 1 },
+          ],
+          { duration: 300, easing: "cubic-bezier(0.4, 0, 0.2, 1)", fill: "forwards" },
+        );
+        anims.push(a);
+        return a.finished;
+      };
+      const sub = row.previousElementSibling as HTMLElement | null;
+      const after = row.nextElementSibling;
+      const alone = sub?.matches(".ask-sub") && (!after || after.matches(".ask-sub"));
+      ready = Promise.all([close(row, true), alone && sub ? close(sub, false) : undefined]);
+      // The chutes follow the rings while the rows move.
+      const follow = () => {
+        if (anims.every((a) => a.playState === "running")) {
+          measure();
+          requestAnimationFrame(follow);
+        }
+      };
+      requestAnimationFrame(follow);
+      ghost = fly(row, to);
+    }
+    return {
+      ready,
+      done: (ok) => {
+        if (!ok) {
+          for (const a of anims) a.cancel();
+          row.style.overflow = "";
+          ghost?.remove();
+          return;
+        }
+        requestAnimationFrame(() => {
+          // A row that is still there (the file still needs your call) opens again.
+          for (const a of anims) {
+            const el = (a.effect as KeyframeEffect | null)?.target as HTMLElement | null;
+            if (el?.isConnected) {
+              a.cancel();
+              el.style.overflow = "";
+            }
+          }
+          const now = rows();
+          // A file that comes into view from "more files" opens in place of the one that left.
+          if (!still) for (const r of now) if (!had.has(r.dataset.file)) r.animate([{ height: "0px", minHeight: "0px", opacity: 0, overflow: "hidden" }, { height: `${r.offsetHeight}px`, minHeight: "0px", opacity: 1, overflow: "hidden" }], { duration: 220, easing: "cubic-bezier(0.4, 0, 0.2, 1)" });
+          const lost = !document.activeElement || document.activeElement === document.body;
+          if (!lost) return;
+          const focus = now.find((r) => r.dataset.file === file) ?? next.map((f) => now.find((r) => r.dataset.file === f)).find(Boolean);
+          focus?.focus({ preventScroll: true });
+        });
+      },
+    };
+  };
+
+  /** A tag with the file's name flies from its row to the drawer, and the drawer bumps. Returns the tag. */
+  const fly = (row: HTMLElement, key: string): HTMLElement | undefined => {
+    const shown = (k: string) => cab.querySelector<HTMLElement>(`.dr[data-key="${CSS.escape(k)}"]`);
+    const target = () => shown(key) ?? (fit().hidden.some((d) => d.key === key) ? shown("_small") : null);
+    const dr = target();
+    const from = (row.querySelector(".nm") ?? row).getBoundingClientRect();
+    const end = dr?.getBoundingClientRect();
+    const view = cab.getBoundingClientRect();
+    if (!end || end.bottom < view.top || end.top > view.bottom || end.right > innerWidth) return undefined;
+    const ghost = document.createElement("div");
+    ghost.className = "ghost place";
+    paint(ghost, colorOf(key));
+    ghost.textContent = row.querySelector(".nm")?.textContent ?? "";
+    ghost.style.left = `${from.left - 10}px`;
+    ghost.style.top = `${from.top + from.height / 2 - 16}px`;
+    ghost.style.transformOrigin = "left center";
+    document.body.append(ghost);
+    const dx = end.left + 20 - (from.left - 10);
+    const dy = end.top + end.height / 2 - (from.top + from.height / 2);
+    const a = ghost.animate(
+      [
+        { transform: "translate(0, 0) rotate(0deg) scale(1)", opacity: 0, offset: 0 },
+        { transform: "translate(0, -4px) rotate(-2deg) scale(1)", opacity: 1, offset: 0.12 },
+        { transform: `translate(${dx * 0.6}px, ${dy * 0.6 - 24}px) rotate(-3deg) scale(0.85)`, opacity: 1, offset: 0.6 },
+        { transform: `translate(${dx}px, ${dy}px) rotate(0deg) scale(0.4)`, opacity: 0, offset: 1 },
+      ],
+      { duration: 520, easing: "cubic-bezier(0.45, 0, 0.25, 1)" },
+    );
+    void a.finished.then(
+      () => {
+        ghost.remove();
+        // The drawer may be a new element now: the plan changed while the tag flew.
+        const got = target();
+        if (!got) return;
+        got.classList.remove("got");
+        void got.offsetWidth;
+        got.classList.add("got");
+        got.addEventListener("animationend", () => got.classList.remove("got"), { once: true });
+      },
+      () => ghost.remove(),
+    );
+    return ghost;
   };
 
   // ---------------------------------------------------------------- apply: files fly to their drawers

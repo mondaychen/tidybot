@@ -182,7 +182,6 @@ mark { padding: 0 1px; border-radius: 3px; background: color-mix(in oklch, var(-
 .askrow .t b .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .askrow .t > span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.5px; color: var(--muted); }
 .askrow .opts { display: flex; gap: 5px; align-items: center; justify-content: flex-end; min-width: 0; }
-/* The place used just now is the same answer on every row: it shows only on the row you point to. */
 .askrow.undecided::after { border-style: dotted; }
 .ans { gap: 6px; min-height: 0; height: 26px; padding: 0 10px 0 8px; border-radius: 13px; background: color-mix(in oklch, var(--pc) 12%, var(--control)); box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--pc) 35%, transparent); font-size: 12.5px; font-weight: 550; }
 .ans { min-width: 0; max-width: 180px; }
@@ -300,6 +299,10 @@ mark { padding: 0 1px; border-radius: 3px; background: color-mix(in oklch, var(-
 .pk-form { display: flex; flex-direction: column; gap: 8px; }
 .pk-form p { margin: 0; }
 .pk-actions { display: flex; gap: 6px; }
+
+/* A drawer that just got a file from "Your call". */
+.dr.got { animation: got 480ms var(--ease); }
+@keyframes got { 35% { transform: scale(1.04); background: color-mix(in oklch, var(--pc) 18%, var(--card-solid)); } }
 
 /* What you drag. */
 .ghost { position: fixed; z-index: 1000; max-width: 280px; padding: 7px 12px 7px 10px; overflow: hidden; border-radius: 10px; background: var(--card-solid); pointer-events: none;
