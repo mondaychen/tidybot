@@ -153,7 +153,9 @@ mark { padding: 0 1px; border-radius: 3px; background: color-mix(in oklch, var(-
 /* "N more files": the rest of a long group, one click at a time. */
 .morerow { display: flex; justify-content: flex-start; gap: 8px; width: 100%; min-height: 0; height: 30px; padding: 0 12px 0 44px; border-radius: 9px; background: none; box-shadow: none;
   font-size: 12.5px; font-weight: 600; color: color-mix(in oklch, var(--pc) 60%, var(--muted)); }
-.morerow::before { content: "+"; display: grid; place-items: center; width: 16px; height: 16px; margin-left: -28px; margin-right: 4px; border-radius: 5px; background: color-mix(in oklch, var(--pc) 18%, transparent); font-size: 13px; }
+/* The "+" is drawn with two bars, not a text glyph: a glyph sits on the font's baseline and looks too low in the box. */
+.morerow::before { content: ""; flex: none; align-self: center; width: 16px; height: 16px; margin-left: -28px; margin-right: 4px; border-radius: 5px;
+  background: linear-gradient(currentColor, currentColor) center / 8px 2px no-repeat, linear-gradient(currentColor, currentColor) center / 2px 8px no-repeat, color-mix(in oklch, var(--pc) 18%, transparent); }
 .morerow:hover:not(:disabled) { background: var(--hover); }
 .morerow:active:not(:disabled) { transform: none; }
 
