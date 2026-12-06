@@ -448,7 +448,11 @@ button.link:active:not(:disabled), .button.quiet:active { background: var(--cont
 button:disabled { opacity: 0.45; }
 
 /* The theme in the sidebar: a small segmented control of icons. After the button rules, so they don't win. */
-.theme-switch { display: flex; align-self: flex-start; gap: 2px; padding: 2px; border-radius: 8px; background: var(--well); box-shadow: inset 0 1px 2px var(--well-shade), inset 0 0 0 1px var(--line); }
+.foot-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.repo-link { display: grid; flex: none; place-items: center; width: 28px; height: 26px; border-radius: 8px; color: var(--muted); cursor: pointer; transition: background-color 120ms ease-out, color 120ms ease-out; }
+.repo-link:hover { background: var(--hover); color: var(--ink); }
+.repo-link svg { width: 16px; height: 16px; }
+.theme-switch { display: flex; gap: 2px; padding: 2px; border-radius: 8px; background: var(--well); box-shadow: inset 0 1px 2px var(--well-shade), inset 0 0 0 1px var(--line); }
 .theme-switch button { min-height: 0; width: 28px; height: 22px; padding: 0; border-radius: 6px; background: none; box-shadow: none; color: var(--muted); }
 .theme-switch button:not([aria-pressed="true"]):hover { background: var(--hover); color: var(--ink); }
 .theme-switch button[aria-pressed="true"] { background: var(--control-on); color: var(--ink); box-shadow: inset 0 1px 0 var(--rim), 0 0 0 1px var(--line), 0 1px 2px var(--lift); }
