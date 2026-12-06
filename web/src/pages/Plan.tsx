@@ -6,7 +6,7 @@ import { useApp } from "../app-context";
 import { ReopenPlan, UndoPlan } from "../components/plan-facts";
 import { ApplyResultView } from "../components/results";
 import { ConfirmButton, ErrorText, Loaded, PathText, createAction, errorMessage } from "../components/ui";
-import { basename, countsText, dateTime, describeTrash, isDone, listing, planStatus, plural, relative, when } from "../format";
+import { basename, dateTime, describeTrash, isDone, listing, planStatus, plural, relative, when } from "../format";
 import { Desk, type DeskHandle } from "../plan/Desk";
 import { type PickAt, Picker } from "../plan/Picker";
 import { type Drawer, KEEP, TRASH, askOf, drawerOf, drawers, isMine, isUndecided, moveTo, nameOf } from "../plan/model";
@@ -19,7 +19,7 @@ export function PlanPage() {
   const [plan, setPlan] = createSignal(() => api.plans.get({ id: params.id }));
   const places = createMemo(() => api.places.list());
 
-  /** After a change: show the plan the server sent back, and update the counts in the header. */
+  /** After a change: show the plan the server sent back, and update the count of open plans in the sidebar. */
   const updated = (p: Plan) => {
     setPlan(p);
     app.refreshStatus();
@@ -224,7 +224,7 @@ function PlanView(props: { plan: Plan; places: PlaceInfo[]; onChange: (plan: Pla
   const asks = () => plan().items.filter((i) => editable() && askOf(i)).length;
   /** Asks with no ring: if you don't answer, nothing is decided and the file stays. */
   const undecided = () => plan().items.filter((i) => editable() && isUndecided(askOf(i))).length;
-  const places = () => shelf().filter((d) => d.key !== KEEP && d.key !== TRASH && d.count > 0);
+  const usedPlaces = () => shelf().filter((d) => d.key !== KEEP && d.key !== TRASH && d.count > 0);
   /** The files that "Select all" selects: the ones the list shows, if they can change. */
   const selectable = () =>
     (desk?.matching() ?? []).filter((f) => {
@@ -234,7 +234,7 @@ function PlanView(props: { plan: Plan; places: PlaceInfo[]; onChange: (plan: Pla
   const toApply = () => plan().counts.toMove + plan().counts.toDelete + plan().items.filter((i) => askOf(i) === "clash").length;
 
   /** In select mode, "Move to…" in the bar opens the picker for all the selected files. */
-  const changeSelection = (e: MouseEvent) => {
+  const moveSelected = (e: MouseEvent) => {
     const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
     setPicking({ files: [...selected()], at: { x: r.left, y: r.top - 420 } });
   };
@@ -247,37 +247,12 @@ function PlanView(props: { plan: Plan; places: PlaceInfo[]; onChange: (plan: Pla
         </svg>
         Plans
       </a>
-      <div class="plan-top">
-        <h1>
-          Tidy {src()} <span class={`tag ${plan().state}`}>{planStatus(plan())}</span>
-        </h1>
-        <span class="plan-facts">
-          <Show when={plan().state === "open"} fallback={countsText(plan().counts)}>
-            <b>{plural(plan().counts.total, "file")}</b> · <b>{plural(places().length, "place")}</b>
-            <Show when={plan().counts.toDelete}> · <b>{plan().counts.toDelete}</b> to delete</Show>
-          </Show>
-        </span>
-      </div>
+      <h1 class="plan-title">
+        Tidy {src()} <span class={`tag ${plan().state}`}>{planStatus(plan())}</span>
+      </h1>
       <div class="muted small plan-meta">
-        <PathText path={plan().source} /> · proposed <time title={dateTime(plan().createdAt)}>{when(plan().createdAt)}</time>
-        <Show when={plan().appliedAt}>
-          {(at) => (
-            <>
-              {" "}
-              · applied <time title={dateTime(at())}>{when(at())}</time>
-            </>
-          )}
-        </Show>{" "}
-        · plan <code>{plan().id}</code>
-        <Show when={plan().reopenedFrom}>
-          {(from) => (
-            <>
-              {" "}
-              · reopened from <a href={`/plans/${from()}`}>{from()}</a>
-            </>
-          )}
-        </Show>
-        <Show when={plan().context}>{(ctx) => <AgentContext context={ctx()} />}</Show>
+        Created <time title={dateTime(plan().createdAt)}>{when(plan().createdAt)}</time>
+        <PlanAbout plan={plan()} />
       </div>
 
       <Show when={plan().discarded}>
@@ -362,7 +337,7 @@ function PlanView(props: { plan: Plan; places: PlaceInfo[]; onChange: (plan: Pla
           </Show>
           <div class="bar-row">
             <Show when={selecting() && !apply.pending()}>
-              <button type="button" class="primary big" disabled={busy() || !selected().size} onClick={changeSelection}>
+              <button type="button" class="primary big" disabled={busy() || !selected().size} onClick={moveSelected}>
                 Move to…
               </button>
             </Show>
@@ -383,19 +358,19 @@ function PlanView(props: { plan: Plan; places: PlaceInfo[]; onChange: (plan: Pla
                             <>
                               <span class="dot ok" />
                               <b>All decided.</b>{" "}
-                              {toApply() ? `${plural(plan().counts.toMove, "file")} go to ${plural(places().length, "place")}${plan().counts.toDelete ? `, ${plan().counts.toDelete} to delete` : ""}.` : `Nothing moves: every file stays in ${src()}.`}
+                              {toApply() ? `${plural(plan().counts.toMove, "file")} go to ${plural(usedPlaces().length, "place")}${plan().counts.toDelete ? `, ${plan().counts.toDelete} to delete` : ""}.` : `Nothing moves: every file stays in ${src()}.`}
                             </>
                           }
                         >
                           <span class="dot" />
                           <b>
-                            {asks()} {asks() === 1 ? "needs" : "need"} your call.
+                            {plural(asks(), "file")} {asks() === 1 ? "needs" : "need"} your call.
                           </b>{" "}
                           {undecided() === 0
                             ? "If you don't answer, tidybot uses the choice with a ring."
                             : undecided() === asks()
                               ? `If you don't answer, ${asks() === 1 ? "it stays" : "they stay"} where ${asks() === 1 ? "it is" : "they are"} for now.`
-                              : "If you don't answer, tidybot uses the ring. Files with no ring stay."}
+                              : ""}
                         </Show>
                       </Show>
                     }
@@ -423,10 +398,6 @@ function PlanView(props: { plan: Plan; places: PlaceInfo[]; onChange: (plan: Pla
                 )}
               </Show>
             </div>
-            <span class="keys" aria-hidden="true">
-              <kbd>/</kbd>
-              <span>Find</span>
-            </span>
             <Show when={selecting() && !apply.pending()}>
               <button type="button" class="big" onClick={() => selectMode(false)}>
                 Done
@@ -456,71 +427,115 @@ function PlanView(props: { plan: Plan; places: PlaceInfo[]; onChange: (plan: Pla
 }
 
 /**
- * What the agent knew when it made the plan: the settings, rules and places of that time. An icon
- * says what it is when the pointer is on it; a click opens the whole of it in a dialog.
+ * The facts of the plan (its folder, times and id) and what the agent knew when it made it: the
+ * settings, rules and places of that time. An icon says what it is when the pointer is on it; a
+ * click opens all of it in a dialog.
  */
-function AgentContext(props: { context: PlanContext }) {
+function PlanAbout(props: { plan: Plan }) {
   let dialog!: HTMLDialogElement;
-  const c = () => props.context;
-  const TITLE = "What the agent knew when it made this plan";
+  const p = () => props.plan;
+  const TITLE = "About this plan";
   return (
-    <span class="agent-ctx">
+    <span class="plan-about">
       <button type="button" class="link icon" aria-label={TITLE} aria-haspopup="dialog" onClick={() => dialog.showModal()}>
         <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true">
           <circle cx="8" cy="8" r="6.2" />
           <path d="M8 7.2v4M8 4.9v.1" />
         </svg>
       </button>
-      <span class="ctx-tip" role="tooltip" aria-hidden="true">
+      <span class="plan-about-tip" role="tooltip" aria-hidden="true">
         {TITLE}
       </span>
       {/* A click on the backdrop (outside the dialog's box) closes it, as Escape does. */}
-      <dialog ref={dialog} class="ctx-dialog" aria-labelledby="agent-ctx-title" onClick={(e) => e.target === dialog && dialog.close()}>
-        <div class="head ctx-head">
-          <h2 id="agent-ctx-title">{TITLE}</h2>
+      <dialog ref={dialog} class="plan-about-dialog" aria-labelledby="plan-about-title" onClick={(e) => e.target === dialog && dialog.close()}>
+        <div class="head plan-about-head">
+          <h2 id="plan-about-title">{TITLE}</h2>
           <button type="button" class="link" onClick={() => dialog.close()}>
             Close
           </button>
         </div>
-        <div class="ctx-body">
-          <p class="muted small">Recorded {dateTime(c().recordedAt)}. Your settings may be different now.</p>
+        <div class="plan-about-body">
           <dl>
-            <dt>Renaming</dt>
-            <dd>{c().rename}</dd>
-            <Show when={c().naming}>
-              <dt>Naming style</dt>
-              <dd>{c().naming}</dd>
+            <dt>Folder</dt>
+            <dd>
+              <PathText path={p().source} />
+            </dd>
+            <dt>Created</dt>
+            <dd>{dateTime(p().createdAt)}</dd>
+            <Show when={p().appliedAt}>
+              {(at) => (
+                <>
+                  <dt>Applied</dt>
+                  <dd>{dateTime(at())}</dd>
+                </>
+              )}
             </Show>
-            <Show when={c().extensionCase === "lower"}>
-              <dt>Extensions</dt>
-              <dd>in lowercase</dd>
+            <dt>Plan ID</dt>
+            <dd>
+              <code>{p().id}</code>
+            </dd>
+            <Show when={p().reopenedFrom}>
+              {(from) => (
+                <>
+                  <dt>Reopened from</dt>
+                  <dd>
+                    <a href={`/plans/${from()}`} onClick={() => dialog.close()}>
+                      {from()}
+                    </a>
+                  </dd>
+                </>
+              )}
             </Show>
           </dl>
-          <Show when={c().rules.length}>
-            <h3>Rules</h3>
-            <ul>
-              <For each={c().rules}>{(r) => <li>{r}</li>}</For>
-            </ul>
-          </Show>
-          {/* Plans from before v0.1.0 kept the places under another name, so they can have none here. */}
-          <Show when={c().places?.length}>
-            <h3>Places</h3>
-            <ul>
-              <For each={c().places}>
-                {(pl) => (
-                  <li>
-                    <b>{pl.name}</b> → <PathText path={pl.path} />
-                    <Show when={pl.rule}>
-                      <div class="muted">{pl.rule}</div>
-                    </Show>
-                  </li>
-                )}
-              </For>
-            </ul>
-          </Show>
+          <Show when={p().context}>{(ctx) => <AgentContext context={ctx()} />}</Show>
         </div>
       </dialog>
     </span>
+  );
+}
+
+/** What the agent knew when it made the plan. Plans from before this was recorded have none. */
+function AgentContext(props: { context: PlanContext }) {
+  const c = () => props.context;
+  return (
+    <section class="plan-about-agent">
+      <h3>What the agent knew</h3>
+      <p class="muted small">Recorded {dateTime(c().recordedAt)}. Your settings may be different now.</p>
+      <dl>
+        <dt>Renaming</dt>
+        <dd>{c().rename}</dd>
+        <Show when={c().naming}>
+          <dt>Naming style</dt>
+          <dd>{c().naming}</dd>
+        </Show>
+        <Show when={c().extensionCase === "lower"}>
+          <dt>Extensions</dt>
+          <dd>in lowercase</dd>
+        </Show>
+      </dl>
+      <Show when={c().rules.length}>
+        <h4>Rules</h4>
+        <ul>
+          <For each={c().rules}>{(r) => <li>{r}</li>}</For>
+        </ul>
+      </Show>
+      {/* Plans from before v0.1.0 kept the places under another name, so they can have none here. */}
+      <Show when={c().places?.length}>
+        <h4>Places</h4>
+        <ul>
+          <For each={c().places}>
+            {(pl) => (
+              <li>
+                <b>{pl.name}</b> → <PathText path={pl.path} />
+                <Show when={pl.rule}>
+                  <div class="muted">{pl.rule}</div>
+                </Show>
+              </li>
+            )}
+          </For>
+        </ul>
+      </Show>
+    </section>
   );
 }
 
@@ -610,7 +625,7 @@ function Finish(props: { result: ApplyResult; decided: number; plan: Plan; drawe
   /** The files the list shows above the result: they stayed, or they could not move. */
   const here = () => props.plan.items.filter((i) => drawerOf(i) === KEEP).length;
   const stayed = () => here() - failed();
-  const places = () => props.drawers.filter((d) => d.key !== KEEP && d.key !== TRASH && d.count > 0).length;
+  const placeCount = () => props.drawers.filter((d) => d.key !== KEEP && d.key !== TRASH && d.count > 0).length;
   return (
     <section class="cleared" role="status">
       <svg class="ring" viewBox="0 0 64 64" aria-hidden="true">
@@ -620,7 +635,7 @@ function Finish(props: { result: ApplyResult; decided: number; plan: Plan; drawe
       </svg>
       <h2>{failed() || stayed() > 0 ? `${plural(moved() + deleted(), "file")} tidied.` : `${src()} is clear.`}</h2>
       <p>
-        <b>{moved()}</b> {moved() === 1 ? "file" : "files"} went to <b>{places()}</b> {places() === 1 ? "place" : "places"}
+        <b>{moved()}</b> {moved() === 1 ? "file" : "files"} went to <b>{placeCount()}</b> {placeCount() === 1 ? "place" : "places"}
         <Show when={deleted()}>
           {" "}
           and <b>{deleted()}</b> went to the trash

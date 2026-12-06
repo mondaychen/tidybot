@@ -403,7 +403,7 @@ export function Desk(props: {
   const Check = (cp: { item: PlanItem }) => (
     <input
       type="checkbox"
-      class="pick-box"
+      class="sel-box"
       checked={props.selected.has(cp.item.file)}
       aria-label={`Select ${nameOf(cp.item)}`}
       disabled={props.busy}
@@ -799,7 +799,7 @@ export function Desk(props: {
         await nextFrame();
         if (stopped()) return;
         const g = desk.querySelector<SVGGElement>(`.chutes g[data-key="${CSS.escape(key)}"]`);
-        const pk = g?.querySelector<SVGPathElement>(".pk");
+        const packet = g?.querySelector<SVGPathElement>(".packet");
         const target = drawerEl(key);
         const slot = slotOf(key);
         const k = Math.max(2, Math.min(12, Math.round(Math.log2(f.d.count + 1) * 2)));
@@ -807,9 +807,9 @@ export function Desk(props: {
         let arrive = 0;
         let pour = 240;
         let done = Promise.resolve<unknown>(undefined);
-        if (g && pk) {
+        if (g && packet) {
           // The paths have a length of 100, so the packets stay on the chute when it moves.
-          const len = Math.max(1, pk.getTotalLength());
+          const len = Math.max(1, packet.getTotalLength());
           const u = 100 / len;
           const speed = Math.max(len, 320) / 540;
           // The packets leave in step with the rows.
@@ -824,7 +824,7 @@ export function Desk(props: {
           const o: KeyframeAnimationOptions = { duration: ms, delay: 60, easing: "linear", fill: "forwards" };
           arrive = 60 + len / speed;
           pour = train / speed + 160;
-          const a = pk.animate(
+          const a = packet.animate(
             [
               { visibility: "visible", strokeDasharray: dashes, strokeDashoffset: from },
               { visibility: "visible", strokeDasharray: dashes, strokeDashoffset: to },
@@ -1220,11 +1220,11 @@ export function Desk(props: {
         <For each={routes()} keyed={(r) => r.key}>
           {(r) => (
             <g class={["place", { off: r().off, lit: lit().has(r().to), came: r().came }]} style={tint(colorOf(r().to))} data-key={r().key}>
-              <Show when={r().kind === "tube"} fallback={<path class={r().kind} d={r().d} />}>
+              <Show when={r().kind === "tube"} fallback={<path class={`${r().kind}-line`} d={r().d} />}>
                 {/* A length of 100 for each: the flow of Tidy up moves dashes along them. */}
                 <path class="tube" d={r().d} pathLength="100" stroke-width={width(r().n) + 6} />
                 <path class="core" d={r().d} pathLength="100" stroke-width={Math.max(2, width(r().n) * 0.34)} />
-                <path class="pk" d={r().d} pathLength="100" />
+                <path class="packet" d={r().d} pathLength="100" />
               </Show>
             </g>
           )}
@@ -1449,7 +1449,7 @@ function AskStrip(props: {
     );
     return (
       <div
-        class={["askrow place", `k-${kind()}`, { lit: props.lit.has(target()), undecided: open(), sel: props.selected.has(item.file) }]}
+        class={["askrow place", { lit: props.lit.has(target()), undecided: open(), sel: props.selected.has(item.file) }]}
         style={tint(props.colorOf(target()))}
         data-file={item.file}
         data-key={target()}

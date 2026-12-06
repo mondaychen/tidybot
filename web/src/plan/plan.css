@@ -23,33 +23,35 @@ main:has(.plan-page) { display: flex; flex-direction: column; flex: 1; min-heigh
   .app:has(.plan-page) > .sidebar { flex: none; }
   .app:has(.plan-page) > .content { flex: 1; height: auto; }
 }
-.plan-top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; }
-.plan-top h1 { margin: 0; }
-.plan-facts { margin-left: auto; color: var(--muted); font-size: 13.5px; font-variant-numeric: tabular-nums; }
-.plan-facts b { color: var(--ink); font-weight: 650; }
+.plan-title { margin: 0; }
 .plan-meta { margin: 4px 0 14px; }
-.plan-meta a { text-decoration: underline; text-decoration-color: var(--line); }
 
-/* What the agent knew: an icon with a tooltip, and a dialog with all of it. */
-.agent-ctx { position: relative; display: inline-block; margin-left: 4px; vertical-align: -3px; }
-.agent-ctx > button.icon { min-height: 0; width: 20px; height: 20px; padding: 0; border-radius: 50%; }
-.agent-ctx > button.icon svg { width: 15px; height: 15px; }
-.ctx-tip { position: absolute; left: 50%; bottom: calc(100% + 6px); z-index: 30; padding: 4px 9px; border-radius: 7px; transform: translateX(-50%);
+/* About this plan: an icon with a tooltip, and a dialog with the plan's facts and what the agent knew. */
+.plan-about { position: relative; display: inline-block; margin-left: 4px; vertical-align: -3px; }
+.plan-about > button.icon { min-height: 0; width: 20px; height: 20px; padding: 0; border-radius: 50%; }
+.plan-about > button.icon svg { width: 15px; height: 15px; }
+.plan-about-tip { position: absolute; left: 50%; bottom: calc(100% + 6px); z-index: 30; padding: 4px 9px; border-radius: 7px; transform: translateX(-50%);
   background: var(--ink); color: var(--bg); font-size: 12px; font-weight: 500; white-space: nowrap; pointer-events: none; opacity: 0; transition: opacity 120ms ease-out; }
-.agent-ctx > button:hover + .ctx-tip, .agent-ctx > button:focus-visible + .ctx-tip { opacity: 1; transition-delay: 250ms; }
-.ctx-dialog { width: min(560px, calc(100vw - 32px)); max-height: min(720px, calc(100vh - 64px)); padding: 0; border: 0; border-radius: 16px; color: var(--ink);
+.plan-about > button:hover + .plan-about-tip, .plan-about > button:focus-visible + .plan-about-tip { opacity: 1; transition-delay: 250ms; }
+.plan-about-dialog { width: min(560px, calc(100vw - 32px)); max-height: min(720px, calc(100vh - 64px)); padding: 0; border: 0; border-radius: 16px; color: var(--ink);
   background: var(--card-solid); box-shadow: inset 0 1px 0 var(--rim), 0 0 0 1px var(--edge), 0 40px 80px -30px var(--shade); -webkit-user-select: text; user-select: text; }
-.ctx-dialog[open] { animation: float-in 200ms var(--ease); }
-.ctx-dialog::backdrop { background: oklch(0.2 0.02 265 / 28%); -webkit-backdrop-filter: blur(2px); backdrop-filter: blur(2px); }
+.plan-about-dialog[open] { animation: float-in 200ms var(--ease); }
+.plan-about-dialog::backdrop { background: oklch(0.2 0.02 265 / 28%); -webkit-backdrop-filter: blur(2px); backdrop-filter: blur(2px); }
 /* The title and Close stay in view; only the body under them scrolls. */
-.ctx-dialog[open] { display: flex; flex-direction: column; overflow: hidden; }
-.ctx-head { flex: none; margin: 0; padding: 18px 22px 12px; border-bottom: 1px solid var(--line); }
-.ctx-body { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 12px 22px 20px; scrollbar-width: thin; }
-.ctx-body > p:first-child { margin-top: 0; }
-.ctx-body h3 { margin: 16px 0 6px; }
-.ctx-body ul { margin: 0; padding-left: 18px; }
-.ctx-body li { margin: 6px 0; }
-.ctx-body li .muted { font-size: 12.5px; }
+.plan-about-dialog[open] { display: flex; flex-direction: column; overflow: hidden; }
+.plan-about-head { flex: none; margin: 0; padding: 18px 22px 12px; border-bottom: 1px solid var(--line); }
+.plan-about-body { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 12px 22px 20px; scrollbar-width: thin; }
+/* The plan's facts come first; "What the agent knew" is a section under a line, with Rules and Places in it. */
+.plan-about-agent { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); }
+.plan-about-agent h3 { margin: 0 0 4px; color: var(--ink); font-size: 13.5px; font-weight: 650; }
+.plan-about-agent h3 + p { margin: 0 0 10px; }
+.plan-about-agent h4 { margin: 16px 0 6px; color: var(--muted); font-size: 12px; font-weight: 600; }
+/* The facts and the agent's settings are two lists: the same label column keeps their values in line. */
+.plan-about-body dl { grid-template-columns: 7.5em 1fr; }
+.plan-about-body a { text-decoration: underline; text-decoration-color: var(--line); }
+.plan-about-body ul { margin: 0; padding-left: 18px; }
+.plan-about-body li { margin: 6px 0; }
+.plan-about-body li .muted { font-size: 12.5px; }
 
 /* ---------------------------------------------------------------- the desk */
 
@@ -142,7 +144,7 @@ mark { padding: 0 1px; border-radius: 3px; background: color-mix(in oklch, var(-
 /* Select mode: a checkbox before each file, and a click anywhere on the row checks it. */
 .list.selecting .frow { grid-template-columns: 16px 18px minmax(0, auto) minmax(0, 1fr) auto; }
 .list.selecting .askrow { grid-template-columns: 16px 18px minmax(0, 1fr); cursor: pointer; }
-.pick-box { margin: 0; }
+.sel-box { margin: 0; }
 .askrow.sel { --sel-edge: color-mix(in oklch, var(--accent) 40%, transparent); background: var(--selected); box-shadow: inset 0 0 0 1px var(--sel-edge); }
 /* Selected rows that touch share one line: a row under a selected row has no top line. */
 .frow.sel + .frow.sel, .askrow.sel + .askrow.sel { box-shadow: inset 1px 0 0 var(--sel-edge), inset -1px 0 0 var(--sel-edge), inset 0 -1px 0 var(--sel-edge); }
@@ -220,14 +222,14 @@ mark { padding: 0 1px; border-radius: 3px; background: color-mix(in oklch, var(-
 .chutes path { fill: none; stroke-linecap: round; transition: opacity 160ms; }
 .chutes .tube { stroke: var(--pc); stroke-opacity: 0.38; }
 .chutes .core { stroke: var(--pc); stroke-opacity: 0.9; }
-.chutes .ask { stroke: var(--pc); stroke-width: 2; stroke-dasharray: 2 6; }
-.chutes .undecided { stroke: var(--pc); stroke-width: 1.5; stroke-dasharray: 0.1 6; stroke-opacity: 0.8; }
+.chutes .ask-line { stroke: var(--pc); stroke-width: 2; stroke-dasharray: 2 6; }
+.chutes .undecided-line { stroke: var(--pc); stroke-width: 1.5; stroke-dasharray: 0.1 6; stroke-opacity: 0.8; }
 .chutes.dim g:not(.lit) path { opacity: 0.18; }
 .chutes g.lit .tube { stroke-opacity: 0.6; }
 .chutes g.off path { opacity: 0.55; }
 /* Tidy up: packets of files run down the chute. Hidden until the flow moves them. */
-.chutes .pk { visibility: hidden; stroke: var(--pc); stroke-width: 8; }
-.chutes g.off .pk { opacity: 1; }
+.chutes .packet { visibility: hidden; stroke: var(--pc); stroke-width: 8; }
+.chutes g.off .packet { opacity: 1; }
 .chutes g.came { animation: fade-in 200ms ease-out; }
 .desk.done .chutes .tube { stroke-opacity: 0.22; }
 /* While the blocks open again after the result, their chutes wait; then they fade in at their new places. */
@@ -310,8 +312,6 @@ mark { padding: 0 1px; border-radius: 3px; background: color-mix(in oklch, var(-
 .error-line { color: var(--bad); }
 .dot { display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 50%; background: var(--warn-fill); box-shadow: 0 0 0 4px var(--warn-soft); vertical-align: 1px; }
 .dot.ok { background: var(--good); box-shadow: 0 0 0 4px var(--good-soft); }
-.keys { display: flex; flex: none; align-items: center; gap: 5px; color: var(--muted); font-size: 12px; }
-.keys span { margin-right: 8px; }
 
 /* The picker: choose a place. */
 .picker { position: fixed; z-index: 900; width: 320px; padding: 12px; border-radius: 14px; background: var(--popover); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur);
@@ -354,9 +354,6 @@ mark { padding: 0 1px; border-radius: 3px; background: color-mix(in oklch, var(-
 .toast button.link:hover:not(:disabled) { background: none; color: var(--bg); }
 
 /* Narrow windows: the drawers go above the files, and there are no chutes. Each block says its place. */
-@container (max-width: 980px) {
-  .keys { display: none; }
-}
 .desk.narrow { display: flex; flex-direction: column; gap: 10px; }
 .desk.narrow .cab { order: -1; flex: 0 1 auto; flex-direction: row; flex-wrap: wrap; align-content: flex-start; gap: 6px; max-height: 36%; padding: 10px; }
 .desk.narrow .cab-head { flex-basis: 100%; }
