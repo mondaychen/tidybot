@@ -1,3 +1,5 @@
+<img src="web/public/logo.svg" width="72" height="72" alt="tidybot logo">
+
 # tidybot
 
 A CLI for sorting a messy directory (like `~/Downloads`) into **places**:

@@ -202,26 +202,9 @@ function Icon(props: { name: keyof typeof ICONS }) {
   );
 }
 
+/** The logo is one file, `public/logo.svg`: the favicon and the README use it too. */
 function Logo() {
-  return (
-    <svg viewBox="0 0 24 24" aria-hidden="true">
-      <defs>
-        <linearGradient id="logo-fill" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stop-color="#4aa3ff" />
-          <stop offset="1" stop-color="#0a6cf0" />
-        </linearGradient>
-      </defs>
-      <rect width="24" height="24" fill="url(#logo-fill)" />
-      <path d="M12 8.5V6" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round" />
-      <circle cx="12" cy="5.4" r="1.3" fill="#fff" />
-      <rect x="3.4" y="11.6" width="2" height="3.8" rx="1" fill="#fff" />
-      <rect x="18.6" y="11.6" width="2" height="3.8" rx="1" fill="#fff" />
-      <rect x="6" y="8.5" width="12" height="10" rx="3.2" fill="#fff" />
-      <circle cx="9.7" cy="12.8" r="1.35" fill="#0a6cf0" />
-      <circle cx="14.3" cy="12.8" r="1.35" fill="#0a6cf0" />
-      <path d="M10.2 15.9h3.6" fill="none" stroke="#0a6cf0" stroke-width="1.2" stroke-linecap="round" />
-    </svg>
-  );
+  return <img src="/logo.svg" alt="" />;
 }
 
 function NoToken() {

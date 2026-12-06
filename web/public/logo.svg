@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48">
+  <title>tidybot</title>
+  <defs>
+    <linearGradient id="fill" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#4aa3ff"/>
+      <stop offset="1" stop-color="#0a6cf0"/>
+    </linearGradient>
+  </defs>
+  <rect width="48" height="48" rx="14" fill="url(#fill)"/>
+  <g transform="rotate(-5 24 24) translate(0 1.5)">
+    <!-- The tab of a second folder, behind. -->
+    <path d="M41 20V14.3a3.5 3.5 0 0 0-3.5-3.5h-6.8a3 3 0 0 0-2.3 1.1l-2.4 2.9V20z" fill="#fff" opacity=".6"/>
+    <!-- The front folder, with its face. -->
+    <path d="M7 14.5a4.5 4.5 0 0 1 4.5-4.5h7.2a3 3 0 0 1 2.3 1.1l2.6 3.1H36.5a4.5 4.5 0 0 1 4.5 4.5V33.5a5.5 5.5 0 0 1-5.5 5.5h-23A5.5 5.5 0 0 1 7 33.5z" fill="#fff"/>
+    <rect x="18" y="20.8" width="3.4" height="6.6" rx="1.7" fill="#0a6cf0"/>
+    <rect x="26.6" y="20.8" width="3.4" height="6.6" rx="1.7" fill="#0a6cf0"/>
+    <path d="M20.8 30Q24 32.9 27.2 30" fill="none" stroke="#0a6cf0" stroke-width="2.4" stroke-linecap="round"/>
+  </g>
+</svg>

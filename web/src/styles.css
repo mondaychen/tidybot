@@ -210,7 +210,7 @@ time { white-space: nowrap; }
   box-shadow: var(--pane-shadow);
 }
 .brand { display: flex; align-items: center; gap: 9px; padding: 0 8px 4px; font-size: 15px; font-weight: 650; letter-spacing: -0.015em; }
-.brand svg { width: 24px; height: 24px; border-radius: 7px; box-shadow: 0 1px 2px var(--lift), 0 4px 10px -4px var(--accent); }
+.brand img { width: 24px; height: 24px; border-radius: 7px; box-shadow: 0 1px 2px var(--lift), 0 4px 10px -4px var(--accent); }
 .sidebar nav { display: flex; flex-direction: column; gap: 4px; }
 .sidebar nav a { display: flex; align-items: center; gap: 9px; padding: 6px 8px; border-radius: 8px; color: var(--ink); font-weight: 500; text-decoration: none; transition: background-color 120ms ease-out; }
 .sidebar nav a svg { width: 16px; height: 16px; flex: none; color: var(--accent-ink); }
