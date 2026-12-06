@@ -428,7 +428,7 @@ button.primary, .button.primary {
 }
 button.primary:hover:not(:disabled) { background: color-mix(in oklch, var(--accent) 90%, white); }
 button.primary:active:not(:disabled), .button.primary:active { background: color-mix(in oklch, var(--accent) 88%, black); }
-button.big { min-height: 34px; padding: 5px 20px; border-radius: 9px; font-size: 14px; }
+button.big, .button.big { min-height: 34px; padding: 5px 20px; border-radius: 9px; font-size: 14px; }
 button.danger { color: var(--bad); }
 /* The same question in a modal dialog. Text inside it doesn't take the alignment of the place it opens from. */
 .confirm-dialog { width: min(400px, calc(100vw - 32px)); padding: 22px 22px 16px; border: 0; border-radius: 16px; color: var(--ink); font-size: 14px; font-weight: 400; line-height: 1.45; text-align: left;

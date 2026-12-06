@@ -321,7 +321,8 @@ function PlanView(props: { plan: Plan; places: PlaceInfo[]; onChange: (plan: Pla
         )}
       </Show>
 
-      <Show when={editable() || apply.pending()}>
+      {/* The bar stays while the result of Tidy up shows: it has the way back to the plans. */}
+      <Show when={editable() || apply.pending() || finish()}>
         <div class="bar desk-bar">
           <Show when={confirming()}>
             {(p) => (
@@ -353,24 +354,34 @@ function PlanView(props: { plan: Plan; places: PlaceInfo[]; onChange: (plan: Pla
                         fallback={<b>Tidying up…</b>}
                       >
                         <Show
-                          when={asks()}
+                          when={!finish()}
                           fallback={
                             <>
                               <span class="dot ok" />
-                              <b>All decided.</b>{" "}
-                              {toApply() ? `${plural(plan().counts.toMove, "file")} go to ${plural(usedPlaces().length, "place")}${plan().counts.toDelete ? `, ${plan().counts.toDelete} to delete` : ""}.` : `Nothing moves: every file stays in ${src()}.`}
+                              <b>Tidied up.</b>
                             </>
                           }
                         >
-                          <span class="dot" />
-                          <b>
-                            {plural(asks(), "file")} {asks() === 1 ? "needs" : "need"} your call.
-                          </b>{" "}
-                          {undecided() === 0
-                            ? "If you don't answer, tidybot uses the choice with a ring."
-                            : undecided() === asks()
-                              ? `If you don't answer, ${asks() === 1 ? "it stays" : "they stay"} where ${asks() === 1 ? "it is" : "they are"} for now.`
-                              : ""}
+                          <Show
+                            when={asks()}
+                            fallback={
+                              <>
+                                <span class="dot ok" />
+                                <b>All decided.</b>{" "}
+                                {toApply() ? `${plural(plan().counts.toMove, "file")} go to ${plural(usedPlaces().length, "place")}${plan().counts.toDelete ? `, ${plan().counts.toDelete} to delete` : ""}.` : `Nothing moves: every file stays in ${src()}.`}
+                              </>
+                            }
+                          >
+                            <span class="dot" />
+                            <b>
+                              {plural(asks(), "file")} {asks() === 1 ? "needs" : "need"} your call.
+                            </b>{" "}
+                            {undecided() === 0
+                              ? "If you don't answer, tidybot uses the choice with a ring."
+                              : undecided() === asks()
+                                ? `If you don't answer, ${asks() === 1 ? "it stays" : "they stay"} where ${asks() === 1 ? "it is" : "they are"} for now.`
+                                : ""}
+                          </Show>
                         </Show>
                       </Show>
                     }
@@ -403,7 +414,12 @@ function PlanView(props: { plan: Plan; places: PlaceInfo[]; onChange: (plan: Pla
                 Done
               </button>
             </Show>
-            <Show when={!selecting() && !confirming() && !apply.pending()}>
+            <Show when={finish()}>
+              <a class="button big" href="/">
+                Back to plans
+              </a>
+            </Show>
+            <Show when={!selecting() && !confirming() && !apply.pending() && !finish()}>
               <ConfirmButton label="Discard plan" class="link" question="Discard this plan? Nothing moves." confirmLabel="Discard" disabled={discard.pending()} onConfirm={() => void discard.run()} />
               <button
                 type="button"
@@ -666,9 +682,6 @@ function Finish(props: { result: ApplyResult; decided: number; plan: Plan; drawe
           See what moved
         </button>
         <UndoPlan planId={props.plan.id} counts={props.plan.counts} onUndone={props.onUndone} />
-        <a class="button quiet" href="/">
-          Back to plans
-        </a>
       </div>
     </section>
   );
