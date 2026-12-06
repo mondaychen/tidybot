@@ -218,7 +218,7 @@ time { white-space: nowrap; }
 .sidebar nav a.active, .sidebar nav a[data-active] { background: var(--state); box-shadow: inset 0 1px 0 var(--inner), 0 0 0 1px var(--line); }
 .badge { margin-left: auto; min-width: 20px; padding: 0 6px; border-radius: 10px; background: var(--accent); color: #fff; font-size: 11.5px; font-weight: 600; line-height: 18px; text-align: center; font-variant-numeric: tabular-nums; }
 /* At the bottom of the sidebar: the project, and the theme. */
-.sidebar-foot { display: flex; flex-direction: column; gap: 8px; margin-top: auto; padding: 8px 8px 0; border-top: 1px solid var(--line); }
+.sidebar-foot { display: flex; flex-direction: column; gap: 8px; margin-top: auto; padding: 8px 0 0; border-top: 1px solid var(--line); }
 .sidebar .project { font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .project b { font-weight: 600; color: var(--ink); }
 
