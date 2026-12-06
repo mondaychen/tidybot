@@ -1,26 +1,31 @@
 # Changelog
 
-## Unreleased
+## 1.0.0
 
 ### Added
 - **Web interface.** `tidybot ui` opens a local page where you review and change a plan, apply it,
   undo moves and search your files. A plan's page is a sorting desk: the files on the left, one
   drawer for each place on the right, and a chute from each place's files to its drawer. Files that
   need your call come first, in groups by why they need it, and each has a default that tidybot
-  uses if you skip it. Click or drag a
-  file to change where it goes. To move many files together, click "Select", select them, then
-  "Move to…". To give a file a new name, click its name. Then
-  type the name in its row. The extension stays. You can group the files by place, by file type or not at all. You can
-  also edit places, rules, settings and sensitive-file exceptions there, and resolve interrupted moves. The page works only on this computer, with the
-  link that the command prints. "Tidy up" applies the plan at once; to see what happens and confirm
-  first, turn on "Ask before Tidy up" in Settings (`config set confirmApply true`). The switch at the
-  bottom of the sidebar sets the theme: light, dark or the same as the system. See "Web interface" in the README.
+  uses if you skip it. Click or drag a file to change where it goes. To move many files together,
+  click "Select", select them, then "Move to…". To give a file a new name, click its name, then type
+  the name in its row. The extension stays. You can group the files by place, by file type or not at
+  all. You can also edit places, rules, settings and sensitive-file exceptions there, and resolve
+  interrupted moves. The page works only on this computer, with the link that the command prints.
+  "Tidy up" applies the plan at once; to see what happens and confirm first, turn on "Ask before
+  Tidy up" in Settings (`config set confirmApply true`). The switch at the bottom of the sidebar
+  sets the theme: light, dark or the same as the system. See "Web interface" in the README.
 - **Reopen a plan.** `tidybot plan reopen <id>` copies an applied or discarded plan into a new open
   plan, so you can move its files again after `tidybot undo`. The old plan doesn't change. Only files
   that are back at their original path come into the new plan. For each other file, the output tells
   where it is: still moved (with the `undo` id that puts it back), in the system Trash, or not found.
   Destinations come from your places as they are now. In the web interface, History and the plan's
   page have a "Reopen as a new plan" button.
+
+### Changed
+- After an agent proposes or reopens a plan, it recommends that you review the plan in the web
+  interface (`tidybot ui`). The guides tell it so, and the output of `propose` and `plan reopen`
+  says it too. Review in the chat with `tidybot plan show` is still possible.
 
 ### Fixed
 - **Memory use of the secret check.** secretlint's profiler kept a record of each check and never
