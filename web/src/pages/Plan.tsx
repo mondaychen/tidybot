@@ -629,9 +629,15 @@ function Finish(props: { result: ApplyResult; decided: number; plan: Plan; drawe
   return (
     <section class="cleared" role="status">
       <svg class="ring" viewBox="0 0 64 64" aria-hidden="true">
+        <g class="sparks">
+          <For each={[22.5, 67.5, 112.5, 157.5, 202.5, 247.5, 292.5, 337.5]}>{(a) => <line x1="32" y1="-14" x2="32" y2="-7" transform={`rotate(${a} 32 32)`} />}</For>
+        </g>
         <circle class="halo" cx="32" cy="32" r="29" />
-        <circle cx="32" cy="32" r="29" />
-        <path d="M20 33 l8 8 l16 -17" />
+        <circle class="halo" cx="32" cy="32" r="29" />
+        <g class="badge">
+          <circle class="disc" cx="32" cy="32" r="29" />
+          <path d="M20 33 l8 8 l16 -17" />
+        </g>
       </svg>
       <h2>{failed() || stayed() > 0 ? `${plural(moved() + deleted(), "file")} tidied.` : `${src()} is clear.`}</h2>
       <p>
