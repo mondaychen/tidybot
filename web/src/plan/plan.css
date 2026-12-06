@@ -232,6 +232,10 @@ mark { padding: 0 1px; border-radius: 3px; background: color-mix(in oklch, var(-
 .chutes g.off .packet { opacity: 1; }
 .chutes g.came { animation: fade-in 200ms ease-out; }
 .desk.done .chutes .tube { stroke-opacity: 0.22; }
+/* While the packets run, the chutes go quiet, so the packets are what you see. */
+.chutes .tube, .chutes .core { transition: opacity 160ms, stroke-opacity 600ms cubic-bezier(0.4, 0, 0.2, 1); }
+.desk.flowing .chutes .tube { stroke-opacity: 0.15; }
+.desk.flowing .chutes .core { stroke-opacity: 0.4; }
 /* While the blocks open again after the result, their chutes wait; then they fade in at their new places. */
 .chutes g { transition: opacity 200ms ease-out; }
 .chutes.opening g { opacity: 0; transition: none; }

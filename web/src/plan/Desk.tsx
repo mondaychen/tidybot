@@ -821,9 +821,12 @@ export function Desk(props: {
           const whole = `${from + 110} ${from + 220}`;
           const to = -100 - 5 * u;
           const ms = (len + train + 10) / speed;
-          const o: KeyframeAnimationOptions = { duration: ms, delay: 60, easing: "linear", fill: "forwards" };
-          arrive = 60 + len / speed;
-          pour = train / speed + 160;
+          // The packets fall: slow out of the spout, fast into the drawer. The curve is close to t², so
+          // the first packet, a part `reach` of the way along, is at the drawer at √reach of the time.
+          const o: KeyframeAnimationOptions = { duration: ms, delay: 60, easing: "cubic-bezier(0.11, 0, 0.5, 0)", fill: "forwards" };
+          const reach = Math.sqrt(len / (len + train + 10));
+          arrive = 60 + ms * reach;
+          pour = ms * (1 - reach) + 160;
           const a = packet.animate(
             [
               { visibility: "visible", strokeDasharray: dashes, strokeDashoffset: from },
