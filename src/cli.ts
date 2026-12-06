@@ -303,8 +303,12 @@ program
     const config = loadConfig();
     const appendTo = o.append ? loadPlan(o.append === true ? undefined : o.append) : undefined;
     const plan = await propose(input, { source: o.source ?? config.source, config, appendTo, allowUnsummarized: o.allowUnsummarized });
-    emit({ ok: true, plan }, () => `${renderPlan(plan)}\n\nReview, then run: tidybot apply ${plan.id}`);
+    emit({ ok: true, plan }, () => `${renderPlan(plan)}\n${reviewHint(plan.id)}`);
   });
+
+/** What to do with a new plan: review it in the browser (and apply it there), or here and then apply. */
+const reviewHint = (id: string) =>
+  `\nReview it in the browser with tidybot ui, and apply it there.\nOr review it here, then run: tidybot apply ${id}`;
 
 // ---------------------------------------------------------------- summaries & search
 
@@ -631,7 +635,7 @@ plan
         renderPlan(p),
         left.length ? `\nLeft out ${left.length} file(s): ${describeLeftOut(left, old.id)}.` : "",
         ...left.map((l) => `  ✗ ${rel(l.file)}: ${why(l)}`),
-        `\nReview, then run: tidybot apply ${p.id}`,
+        reviewHint(p.id),
       ]
         .filter(Boolean)
         .join("\n"),

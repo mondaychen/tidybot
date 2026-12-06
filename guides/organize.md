@@ -45,10 +45,14 @@ tidybot gathers the facts and performs the moves; a human reviews your plan firs
 7. For `duplicates`, propose deleting the extra copies when deleting is enabled (keep the one
    already in a place, or else the best-named one). Otherwise tell the user which copies
    they could delete. Tell the user about `sensitive` files separately.
-8. Show the human `tidybot plan show`; apply their edits with
+8. Recommend that the human reviews the plan in the web interface: tell them to run `tidybot ui`.
+   There they can see where each file goes, decide the files that need them, change the plan and
+   apply it. Don't start `tidybot ui` yourself unless they ask: it keeps running until they stop it.
+   If they prefer to review here, show them `tidybot plan show` and apply their edits with
    `tidybot plan set <file>... --place <name>`, `tidybot plan set <file> --name <new>` (or `--keep-name`)
    and `tidybot plan skip <file>...`. For many different changes, re-propose those items with `--append`.
-9. Only after the human approves: `tidybot apply --yes`. Undo: `tidybot undo --last`.
+9. Only after the human approves: `tidybot apply --yes`. If they applied the plan in the web
+   interface, don't apply it again. Undo: `tidybot undo --last`.
    Files sent to the system Trash can't be undone by tidybot; the user restores them from the Trash.
 
 ## How to judge

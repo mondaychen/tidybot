@@ -34,12 +34,16 @@ I/O and caching, and the user reviews before anything moves. Output is plain tex
      For a large plan, send the JSON on stdin with `--data -`.
    - Fix any `warnings` (name conflicts): if the files are identical, propose deleting the copy; if
      they're different, re-propose with `--append` and a different `rename`.
-   - Show the user `tidybot plan show` and apply their edits with `tidybot plan set <file>... --place <name>`,
-     `tidybot plan set <file> --name n` (or `--keep-name`) and `tidybot plan skip <file>...`.
-   - The user can also review, change and apply the plan in a browser with `tidybot ui`. Tell them about
-     it, but don't start it yourself unless they ask: it keeps running until they stop it.
+   - Recommend that the user reviews the plan in the web interface: tell them to run `tidybot ui`.
+     The page shows each file and where it goes, lists the files that need their decision, and lets
+     them change, apply and undo the plan without commands. Don't start it yourself unless they ask:
+     it keeps running until they stop it.
+   - If the user prefers to review here, show them `tidybot plan show` and apply their edits with
+     `tidybot plan set <file>... --place <name>`, `tidybot plan set <file> --name n` (or `--keep-name`)
+     and `tidybot plan skip <file>...`.
 4. **Do not run `tidybot apply` until the user approves the plan.** When they do, run
-   `tidybot apply --yes`. `tidybot undo --last` reverts the batch, original names included.
+   `tidybot apply --yes`. If they applied the plan in the web interface, don't apply it again.
+   `tidybot undo --last` reverts the batch, original names included.
    To move the files of an undone plan again, run `tidybot plan reopen <id>`: it makes a new plan
    for review with the files that are back. Don't propose them again from scratch.
    If tidybot reports an interrupted move it can't recover safely, show the user both paths. Run
