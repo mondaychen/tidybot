@@ -740,8 +740,8 @@ export function Desk(props: {
     /** How far apart the rows of a block leave, and how long one takes. */
     const STEP = 70;
     const OUT = 260;
-    /** The length of a packet, without its round ends. */
-    const DASH = 11;
+    /** The length of a packet, without its round ends: short, so a packet is a dot with a little stretch. */
+    const DASH = 3;
     const gap = Math.min(130, 2200 / Math.max(1, flows.length));
     await Promise.all(
       flows.map(async (f, i) => {

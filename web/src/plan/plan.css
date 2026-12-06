@@ -228,7 +228,7 @@ mark { padding: 0 1px; border-radius: 3px; background: color-mix(in oklch, var(-
 .chutes g.lit .tube { stroke-opacity: 0.6; }
 .chutes g.off path { opacity: 0.55; }
 /* Tidy up: packets of files run down the chute. Hidden until the flow moves them. */
-.chutes .packet { visibility: hidden; stroke: var(--pc); stroke-width: 8; }
+.chutes .packet { visibility: hidden; stroke: var(--pc); stroke-width: 10; }
 .chutes g.off .packet { opacity: 1; }
 .chutes g.came { animation: fade-in 200ms ease-out; }
 .desk.done .chutes .tube { stroke-opacity: 0.22; }
