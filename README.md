@@ -121,7 +121,11 @@ Global flags: `--json` (or `TIDYBOT_JSON=1`), `-g/--global`, `--project <dir>`.
 ## Web interface
 
 `tidybot ui` starts a local server and opens a page in your browser. On this page you can do the
-human-facing tasks without commands. The page has four parts:
+human-facing tasks without commands.
+
+![A plan in the web interface: "Tidy up" moves 137 files from Downloads into their drawers](assets/tidy-up.gif)
+
+The page has four parts:
 
 - **Plans:** the plans that wait for your review. A plan shows its files on the left and one drawer
   for each place on the right, with a chute between them. "Your call" lists the files that need you:
