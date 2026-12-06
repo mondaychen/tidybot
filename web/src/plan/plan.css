@@ -251,6 +251,10 @@ mark { padding: 0 1px; border-radius: 3px; background: color-mix(in oklch, var(-
 /* A short drawer hides the folder, but still says how many files are not decided. */
 .cab.tight .dr .pl > span.sub-undecided, .desk.narrow .dr .pl > span.sub-undecided { display: block; font-size: 0; }
 .cab.tight .dr .pl > span.sub-undecided em, .desk.narrow .dr .pl > span.sub-undecided em { font-size: 10.5px; }
+/* A short drawer has room for one line only: the note goes after the name. */
+.cab.tight .dr .pl { display: flex; align-items: baseline; gap: 8px; }
+.cab.tight .dr .pl b { flex: 0 1 auto; min-width: 0; }
+.cab.tight .dr .pl > span.sub-undecided { flex: none; }
 .dr .cnt { font-size: 20px; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
 .cab.tight .dr .cnt { font-size: 15px; }
 .dr .cnt small { margin-left: 3px; color: var(--muted); font-size: 11px; font-weight: 500; letter-spacing: 0; }
