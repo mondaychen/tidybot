@@ -82,8 +82,8 @@ mark { padding: 0 1px; border-radius: 3px; background: color-mix(in oklch, var(-
 .vb-l { color: var(--muted); font-weight: 600; white-space: nowrap; }
 .segc { display: inline-flex; padding: 2px; border-radius: 8px; background: var(--well); box-shadow: inset 0 0 0 1px var(--line); }
 .segc button { min-height: 0; height: 24px; padding: 0 10px; border-radius: 6px; background: none; box-shadow: none; color: var(--muted); font-size: 12px; font-weight: 550; }
-.segc button:hover:not(:disabled) { background: none; color: var(--ink); }
-.segc button[aria-checked="true"] { background: var(--control-on); box-shadow: inset 0 1px 0 var(--rim), 0 0 0 1px var(--line), 0 1px 2px var(--lift); color: var(--ink); }
+.segc button:hover:not(:disabled), .segc button:active:not(:disabled) { background: none; color: var(--ink); transform: none; }
+.segc button[aria-checked="true"], .segc button[aria-checked="true"]:hover:not(:disabled), .segc button[aria-checked="true"]:active:not(:disabled) { background: var(--control-on); box-shadow: inset 0 1px 0 var(--rim), 0 0 0 1px var(--line), 0 1px 2px var(--lift); color: var(--ink); }
 .vb-sort { display: flex; align-items: center; gap: 6px; margin-left: auto; }
 .vb-sort select { min-height: 0; height: 26px; font-size: 12px; }
 /* Select mode: on, the button looks pressed in, like the chosen part of "Group by". */
