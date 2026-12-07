@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.1.0
 
 ### Added
 - **Leave recent files alone in the whole flow.** With `config set olderThan 1d` ("Leave recent files
@@ -9,7 +9,9 @@
   adds a recent file as skipped, and `apply` doesn't move a file that changed after the plan was made.
   `apply` tells which files stayed, and so do "Tidy up now?" and the result in the web interface. A
   file that you chose yourself in the plan still moves. To move recent files too, give `--any-age` to
-  `propose` or `apply`. The setting stays off by default; onboarding now asks about it.
+  `propose` or `apply`. The plan's note says "added" for a new file, such as a download, and "changed"
+  for an older file that someone changed. "About this plan" shows the setting that the plan was made
+  with. The setting stays off by default; onboarding now asks about it.
 
 ## 1.0.0
 
