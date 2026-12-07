@@ -33,7 +33,13 @@ general rules that fit how this person already organizes files. Save only what t
    - On Linux, deleting stays off until they pick a folder (`tidybot status` shows it): ask
      which one, then `tidybot config set trashDir <dir>`.
 
-10. Ask whether tidybot should **mask personal data**: ID and account numbers (SSN, passport, Chinese ID,
+10. Ask whether tidybot should **leave recent files alone**, for example a file they downloaded today
+    and still use. Suggest one day. Then tidybot doesn't scan or propose files that were created or
+    changed in that period, and `apply` doesn't move a file that changed after the plan was made.
+    - Save their period: `tidybot config set olderThan 1d` (also e.g. `12h`, `3d`, `2w`).
+    - If they want all files tidied, leave it empty (the default).
+
+11. Ask whether tidybot should **mask personal data**: ID and account numbers (SSN, passport, Chinese ID,
     card, IBAN), dates of birth and email addresses become labels such as `[SSN]` and `[CARD …1111]` in
     what tidybot shows and in saved summaries. Files still sort as before. Tell them it doesn't hide these
     values from the model completely: a subagent that summarizes a file opens the file itself.

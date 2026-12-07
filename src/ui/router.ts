@@ -179,7 +179,13 @@ export const router = api.router({
     preview: api.plans.preview.handler(async ({ input }) => {
       const preview = await applyPlan(loadPlan(input.planId), { dryRun: true });
       const trash = trashStatus(loadConfig());
-      return { wouldMove: preview.wouldMove ?? [], wouldTrash: preview.wouldTrash ?? [], trash, revision: revisionOf(loadPlan(input.planId), trash) };
+      return {
+        wouldMove: preview.wouldMove ?? [],
+        wouldTrash: preview.wouldTrash ?? [],
+        wouldLeave: preview.wouldLeave ?? [],
+        trash,
+        revision: revisionOf(loadPlan(input.planId), trash),
+      };
     }),
     apply: api.plans.apply.handler(async ({ input }) => {
       const plan = loadPlan(input.planId);
@@ -187,8 +193,8 @@ export const router = api.router({
       if (input.revision !== undefined && input.revision !== revisionOf(plan, trashStatus(loadConfig()))) {
         throw new TidyError("The plan or the trash setting changed after you checked it. Check it again, then apply it.", "plan_changed");
       }
-      const { moved, trashed, failed } = await applyPlan(plan, { onConflict: input.onConflict });
-      return { result: { moved, trashed, failed }, plan: toPlan(plan) };
+      const { moved, trashed, failed, leftAlone } = await applyPlan(plan, { onConflict: input.onConflict });
+      return { result: { moved, trashed, failed, leftAlone }, plan: toPlan(plan) };
     }),
   },
 

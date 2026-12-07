@@ -93,7 +93,7 @@ pnpm link --global      # puts `tidybot` on your PATH
 | `summary todo [dir] [-r]` | Files that still need a summary. Identical copies are listed once |
 | `summary save [--data] [--model]` | Stores agent-written summaries: `[{file, summary, keywords[]}]` |
 | `summary get <files...>` / `summary list` | Reads summaries back (`list` is for semantic search on the agent side) |
-| `propose [--data] [--append] [--allow-unsummarized]` | Saves `{file, place, rename?, reason, confidence}` choices as a plan, or `{file, delete: true, reason}` to delete a file. Moves nothing. `--data -` reads stdin |
+| `propose [--data] [--append] [--allow-unsummarized] [--any-age]` | Saves `{file, place, rename?, reason, confidence}` choices as a plan, or `{file, delete: true, reason}` to delete a file. Moves nothing. `--data -` reads stdin. With `olderThan` set, recent files are skipped unless you give `--any-age` |
 | `preview <files...> [--out dir]` | Writes a small JPEG of an image (HEIC, WebP, …) or of a PDF's first page, for agents whose image tools can't open them. Uses `sips` on macOS, ImageMagick elsewhere |
 | `survey <dirs...> [--include-hidden] [--include <glob>]` | Summarizes existing folder trees, for onboarding. Skips hidden folders |
 | `places import [--data] [--dry-run]` | Adds or updates many places at once |
@@ -104,7 +104,7 @@ pnpm link --global      # puts `tidybot` on your PATH
 |---|---|
 | `plan list \| show \| set \| skip \| discard` | Review and edit. `plan set <files...> [--place p \| --path d \| --delete]`, `plan set <file> --name n` (or `--keep-name`). `plan set <file> <place>` also works |
 | `plan reopen <id>` | Copies an applied or discarded plan into a new open plan, to move its files again after `undo`. Only files that are back where they were come in. The output tells where the others are |
-| `apply [plan] [--dry-run] [--yes] [--on-conflict rename]` | Runs moves, renames and deletions. Asks for confirmation |
+| `apply [plan] [--dry-run] [--yes] [--on-conflict rename] [--any-age]` | Runs moves, renames and deletions. Asks for confirmation. With `olderThan` set, files that changed after the plan was made stay where they are unless you give `--any-age` |
 | `history`, `undo <ids> \| --plan \| --last`, `forget <ids>` | Move history and undo |
 | `recover [--abandon <ids>]` | Finishes or rolls back interrupted moves (also runs automatically). `--abandon` drops one it can't resolve, after you've checked its files |
 | `find <words...>` | Searches files by summary, keywords and name |
@@ -183,8 +183,10 @@ compact line: a cached summary or a 160-character preview, plus flags. The agent
 for files it can't classify from that. On 336 files, the compact output is about 4× smaller than
 `--full`. Big folders page through with `--offset`.
 
-- `--older-than 14d`, or `config set olderThan 14d`, leaves files you're still using out of the plan.
-  "Recent" means created *or* modified within the window.
+- `--older-than 1d`, or `config set olderThan 1d`, leaves files you're still using out of the plan, such
+  as a file you downloaded today. "Recent" means created *or* modified within the window. With the
+  setting, `propose` also skips recent files, and `apply` doesn't move a file that changed after the plan
+  was made, unless you chose that file yourself in the plan. It's off by default.
 - `duplicates` lists identical files. That includes copies already filed in a place, as long as
   tidybot has seen that copy before (scanned, summarized, or moved after a scan).
 - `similar` lists probable copies that aren't identical: the same extracted text, the same name apart

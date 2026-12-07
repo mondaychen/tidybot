@@ -7,7 +7,8 @@ import { sameContent } from "./hash.js";
 import { onDiskPath } from "./file-move.js";
 import { fitName, pathKey, sameFile } from "./names.js";
 import { resolvePath } from "./paths.js";
-import { isImage } from "./scan.js";
+import { relativeTime } from "./output.js";
+import { isImage, recency, recentCutoff } from "./scan.js";
 import { sensitiveByName } from "./sensitive.js";
 import { type Config, loadConfig } from "./store/config.js";
 import { type MoveEntry, loadMoves } from "./store/history.js";
@@ -75,6 +76,19 @@ interface ProposeContext {
   requireImageSummaries: boolean;
   allowRules: ReadonlySet<string>;
   summarized: (file: string) => boolean;
+  /** Files that changed after this time are left alone (config `olderThan`). Undefined: any age. */
+  recentAfter?: number;
+  olderThan: string;
+}
+
+/**
+ * Why `propose` left a file alone: it is recent, so it may still be in use. "added" when the file itself
+ * is new (created within the period, such as a fresh download), "changed" when an older file was changed.
+ */
+export function recentNote(st: fs.Stats, cutoff: number, olderThan: string): string {
+  const born = st.birthtimeMs || 0;
+  const [what, at] = born > cutoff ? ["added", born] : ["changed", recency(st)];
+  return `recent: ${what} ${relativeTime(new Date(at).toISOString())} (olderThan ${olderThan})`;
 }
 
 function toItem(p: Proposal, ctx: ProposeContext): PlanItem {
@@ -86,6 +100,10 @@ function toItem(p: Proposal, ctx: ProposeContext): PlanItem {
   if (!fs.existsSync(file) || !fs.statSync(file).isFile()) return invalid("file not found");
   // Nothing happens to a skipped file, so it needs no summary.
   if (p.skip) return { ...item, status: "skipped", note: "left in place by agent" };
+  if (ctx.recentAfter !== undefined) {
+    const st = fs.statSync(file);
+    if (recency(st) > ctx.recentAfter) return { ...item, place: null, status: "skipped", note: recentNote(st, ctx.recentAfter, ctx.olderThan) };
+  }
   if (ctx.requireImageSummaries && isImage(mimeOf(file)) && !sensitiveByName(file, ctx.allowRules) && !ctx.summarized(file)) {
     if (!p.summarySkipped) {
       return invalid('image has no summary yet; summarize it (tidybot guide summarize) or give "summarySkipped": "<reason>" if the name says enough');
@@ -146,7 +164,7 @@ export function refreshWarnings(plan: Plan): void {
 /** Create a new plan, or merge into an existing open plan (later proposals win per file). */
 export async function propose(
   input: unknown,
-  opts: { source: string; config?: Partial<Config>; appendTo?: Plan; allowUnsummarized?: boolean },
+  opts: { source: string; config?: Partial<Config>; appendTo?: Plan; allowUnsummarized?: boolean; anyAge?: boolean },
 ): Promise<Plan> {
   const parsed = ProposeInputSchema.safeParse(input);
   if (!parsed.success) throw new TidyError(`Invalid proposal: ${z.prettifyError(parsed.error)}`, "invalid_input");
@@ -176,11 +194,16 @@ export async function propose(
       const hash = index.cachedHash(file);
       return !!hash && summaries.has(hash);
     },
+    recentAfter: opts.anyAge ? undefined : recentCutoff(config.olderThan),
+    olderThan: config.olderThan,
   };
 
-  const plan: Plan = opts.appendTo ?? { id: newPlanId(), createdAt: new Date().toISOString(), source, items: [] };
+  const now = new Date().toISOString();
+  const plan: Plan = opts.appendTo ?? { id: newPlanId(), createdAt: now, source, items: [] };
   for (const p of proposals) {
     const item = toItem(p, ctx);
+    // `apply` leaves alone a file that changes after this time (see `inUseSince`).
+    if (item.status === "pending") item.proposedAt = now;
     const idx = plan.items.findIndex((i) => i.file === item.file);
     if (idx < 0) plan.items.push(item);
     else if (isDone(plan.items[idx])) continue; // never rewrite history
@@ -192,6 +215,8 @@ export async function propose(
     rename: config.rename,
     naming: config.naming,
     extensionCase: config.extensionCase,
+    olderThan: config.olderThan,
+    ...(opts.anyAge ? { anyAge: true } : {}),
     rules: config.rules,
     places,
   };

@@ -97,7 +97,10 @@ export function parseAge(s: string): number {
  * When a file became "recent" for the user: the later of modification and creation time.
  * Birth time catches downloads whose mtime was set to the server's (old) timestamp.
  */
-const recency = (st: fs.Stats) => Math.max(st.mtimeMs, st.birthtimeMs || 0);
+export const recency = (st: fs.Stats) => Math.max(st.mtimeMs, st.birthtimeMs || 0);
+
+/** The time before which a file counts as old enough to tidy, for an `olderThan` value ("" = off). */
+export const recentCutoff = (olderThan: string, now = Date.now()) => (olderThan ? now - parseAge(olderThan) : undefined);
 
 function makeEntry(full: string, rel: string, st: fs.Stats): FileEntry {
   const name = path.basename(full);

@@ -28,6 +28,9 @@ export interface PlanItem {
   note?: string;
   /** History id once moved. */
   operationId?: string;
+  /** When the agent proposed this item. With `olderThan` set, `apply` leaves the file alone if it
+   * changed after this time and within the period: someone may still use it. Older plans: `createdAt`. */
+  proposedAt?: string;
 }
 
 /** Settings in effect at the latest `propose`, so you can see later why files went where they did. */
@@ -36,6 +39,10 @@ export interface PlanContext {
   rename: string;
   naming: string;
   extensionCase?: string;
+  /** `olderThan` at that time ("" = off). Plans from before it was recorded have none. */
+  olderThan?: string;
+  /** The agent proposed with --any-age, so recent files were not left alone. */
+  anyAge?: boolean;
   rules: string[];
   places: { name: string; path: string; rule: string }[];
 }

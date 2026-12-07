@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- **Leave recent files alone in the whole flow.** With `config set olderThan 1d` ("Leave recent files
+  alone" in Settings), tidybot doesn't touch a file that was created or changed in the last day, in
+  case someone still uses it. Before, only `scan` and `summary todo` used this setting. Now `propose`
+  adds a recent file as skipped, and `apply` doesn't move a file that changed after the plan was made.
+  `apply` tells which files stayed, and so do "Tidy up now?" and the result in the web interface. A
+  file that you chose yourself in the plan still moves. To move recent files too, give `--any-age` to
+  `propose` or `apply`. The setting stays off by default; onboarding now asks about it.
+
 ## 1.0.0
 
 ### Added

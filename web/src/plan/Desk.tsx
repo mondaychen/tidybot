@@ -27,6 +27,7 @@ import {
   nameOf,
   numbered,
   paint,
+  recentText,
   sameContent,
   saveView,
   targetOf,
@@ -973,6 +974,8 @@ export function Desk(props: {
     const why = (): JSX.Element => {
       const i = item();
       if (i.status === "failed" || i.status === "invalid") return <span class="warn">⚠ {i.note}</span>;
+      const recent = recentText(i);
+      if (recent) return hl(recent);
       if (query() && i.newName && basename(i.file).toLowerCase().includes(query())) return <span class="was">was {hl(basename(i.file))}</span>;
       return hl(i.reason ?? (i.status === "skipped" ? i.note : ""));
     };

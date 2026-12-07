@@ -23,7 +23,8 @@ I/O and caching, and the user reviews before anything moves. Output is plain tex
      delete them unless the user's rules say so), places, `rules`, `naming` and `rename` mode.
      Without `-r`, subfolders are listed in `skippedDirs`. Files already inside
      places are skipped. Page with `--offset <nextOffset>`. If the user wants recent files left alone,
-     add `--older-than 14d`.
+     add `--older-than 1d`, or suggest `tidybot config set olderThan 1d`. When `olderThan` is set,
+     `propose` and `apply` leave recent files alone too (`guide organize`, Recent files).
    - For files the preview doesn't settle, run `tidybot inspect <rel>... --source <dir>`. Don't use `scan --full`.
    - Pick one place **by name** for each file, or `null`. Add a `rename` when the name is unhelpful
      or conflicts, following `naming`. Extra copies of duplicates (and files the user's rules say to

@@ -157,6 +157,20 @@ export function numbered(name: string): string {
   return `${m?.[1] ?? name} (1)${m?.[2] ?? ""}`;
 }
 
+/**
+ * A file left where it is because it is new or changed recently, in plain words. `propose` notes "recent: added
+ * 3 hours ago (olderThan 1d)" and `apply` notes "in use: changed 2 hours ago, after the plan was made"
+ * (src/planner.ts, src/mover.ts). Undefined for any other file.
+ */
+export function recentText(item: PlanItem): string | undefined {
+  if (item.status !== "skipped") return undefined;
+  const recent = /^recent: (added|changed) (.+?) \(/.exec(item.note ?? "");
+  if (recent) return `${recent[1] === "added" ? "Added" : "Changed"} ${recent[2]}. Recent files stay where they are.`;
+  const inUse = /^in use: changed (.+?), after/.exec(item.note ?? "");
+  if (inUse) return `Changed ${inUse[1]}, after the plan. It may be in use.`;
+  return undefined;
+}
+
 /** Changed by the user: a place picked, a guess confirmed, or left on purpose. */
 export const isMine = (item: PlanItem) => item.note === "edited by user" || item.note === "skipped by user";
 

@@ -592,6 +592,24 @@ redesigned the rest for a CLI that an agent drives. Open questions are collected
     - **Narrow windows** put the drawers above the files and show no chutes. Each block then shows its
       place's name.
 
+35. **Leaving recent files alone in `propose` and `apply`** *(requested, 2026-12-07)*. Before, only `scan`
+    and `summary todo` used `olderThan` (#22). An agent could still propose a recent file, and a file that
+    someone opened and changed after the plan was made still moved. Now, when `olderThan` is set:
+    - `propose` adds a file that is recent by the same test as `scan` as skipped, with the note
+      `recent: added 3 hours ago (olderThan 1d)`. It says "added" when the file was created within the
+      period (a new download: the user didn't change it), and "changed" when an older file was changed.
+      It drops the place, as for other skipped files.
+      `--any-age` proposes it.
+    - Each pending item records `proposedAt`. `apply` (and its preview) leaves a file alone if it changed
+      within the period **and** after `proposedAt` (2 seconds of slack, for FAT times). Items of older
+      plans use the plan's `createdAt`. The item becomes skipped with the note `in use: changed …`, and the
+      result lists it in `leftAlone` (`wouldLeave` in a preview). So a recent file that the agent proposed
+      with `--any-age` still moves, if nobody changed it since.
+    - An item that the user chose ("edited by user") always moves. `apply --any-age` moves all of them.
+    - `olderThan` stays off by default *(the user's choice)*. Onboarding asks about it and suggests `1d`.
+    - Not used: the last-opened time (atime). Most systems don't update it on each read, so it can't tell
+      that a file is in use.
+
 ## 🟡 Open questions
 
 1. **Is `find` enough?** Ranked full-text search plus agent-side semantic search over `summary list` works

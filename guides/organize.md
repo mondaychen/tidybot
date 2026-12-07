@@ -21,8 +21,8 @@ tidybot gathers the facts and performs the moves; a human reviews your plan firs
      folder it was extracted into (`export.zip` and `export/`).
    - `nextOffset`: present when there are more files; scan again with `--offset <n>`.
    Files already inside a place are skipped (`skippedPlaces`). So are recent files
-   when the user configured `olderThan` (`skippedRecent`); pass `--older-than 14d` yourself if
-   they say to leave recent downloads alone.
+   when the user configured `olderThan` (`skippedRecent`); pass `--older-than 1d` yourself if
+   they say to leave recent downloads alone. See Recent files.
 2. When the preview isn't enough to decide, get the full text for just those files:
    `tidybot inspect <rel>... --source <dir>`. Don't use `scan --full` on big folders.
 3. If any file has `needsSummary`, do the summarize step (`tidybot guide summarize`).
@@ -80,6 +80,17 @@ conflict; **always** = give every file a name following the naming style.
   -> place "Bank statements", rename omitted (name is already fine)
 - "3f2a9c1e-77b0-4d1a.pdf", excerpt "Form I-485 ... Receipt Notice ... May 01, 2023"
   -> place "Legal", rename "2023-05-01 I-485 receipt notice"
+
+## Recent files
+When `olderThan` is set (`scan` shows it), tidybot leaves files that were created or changed in that
+period alone, because someone may still use them:
+- `scan` and `summary todo` don't list them.
+- `propose` adds them as skipped, with the note `recent: added …` (a new file, such as a download)
+  or `recent: changed …` (an older file that someone changed).
+- `apply` doesn't move a file that changed after the plan was made. It stays, with the note
+  `in use: changed …`, and the output lists it. A file the user chose with `plan set` still moves.
+If the user asks you to tidy recent files too, or names a recent file, pass `--any-age` to `scan`,
+`summary todo` and `propose`. Don't pass it to `apply` unless the user asks.
 
 ## Leaving files in place
 Propose `{"file": "<rel>", "skip": true, "reason": "<why>"}` (no place, rename or delete) for a

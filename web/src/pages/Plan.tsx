@@ -6,7 +6,7 @@ import { useApp } from "../app-context";
 import { ReopenPlan, UndoPlan } from "../components/plan-facts";
 import { ApplyResultView } from "../components/results";
 import { ConfirmButton, ErrorText, Loaded, PathText, createAction, errorMessage } from "../components/ui";
-import { basename, dateTime, describeTrash, isDone, listing, planStatus, plural, relative, when } from "../format";
+import { ageWords, basename, dateTime, describeTrash, isDone, listing, planStatus, plural, relative, when } from "../format";
 import { Desk, type DeskHandle } from "../plan/Desk";
 import { type PickAt, Picker } from "../plan/Picker";
 import { type Drawer, KEEP, TRASH, askOf, drawerOf, drawers, isMine, isUndecided, moveTo, nameOf } from "../plan/model";
@@ -510,6 +510,13 @@ function PlanAbout(props: { plan: Plan }) {
   );
 }
 
+/** What happened to recent files: the setting "Leave recent files alone" (`olderThan`) when the plan was made. */
+function recentFiles(c: PlanContext): string {
+  if (!c.olderThan) return "Tidied too: no age limit";
+  if (c.anyAge) return `Tidied too: the setting is ${ageWords(c.olderThan)}, but the agent included files of any age`;
+  return `Left where they are: added or changed in the last ${ageWords(c.olderThan)}`;
+}
+
 /** What the agent knew when it made the plan. Plans from before this was recorded have none. */
 function AgentContext(props: { context: PlanContext }) {
   const c = () => props.context;
@@ -527,6 +534,10 @@ function AgentContext(props: { context: PlanContext }) {
         <Show when={c().extensionCase === "lower"}>
           <dt>Extensions</dt>
           <dd>in lowercase</dd>
+        </Show>
+        <Show when={c().olderThan !== undefined}>
+          <dt>Recent files</dt>
+          <dd>{recentFiles(c())}</dd>
         </Show>
       </dl>
       <Show when={c().rules.length}>
@@ -567,6 +578,7 @@ function ConfirmApply(props: { preview: ApplyPreview; plan: Plan; asks: number; 
   const label = () =>
     listing([props.preview.wouldMove.length ? `Move ${plural(props.preview.wouldMove.length, "file")}` : "", props.preview.wouldTrash.length ? `delete ${props.preview.wouldTrash.length}` : ""].filter(Boolean)) || "Tidy up";
   const stay = () => props.plan.items.filter((i) => askOf(i) === "problem").length;
+  const inUse = () => props.preview.wouldLeave.length;
   return (
     <div class="sheet">
       <h2>Tidy up now?</h2>
@@ -596,6 +608,12 @@ function ConfirmApply(props: { preview: ApplyPreview; plan: Plan; asks: number; 
             {plural(stay(), "file")} that can't move {stay() === 1 ? "stays where it is" : "stay where they are"}.
           </li>
         </Show>
+        <Show when={inUse()}>
+          <li>
+            {plural(inUse(), "file")} changed after the plan was made. {inUse() === 1 ? "It stays where it is" : "They stay where they are"}, because someone may
+            still use {inUse() === 1 ? "it" : "them"}.
+          </li>
+        </Show>
         <li class="muted">If a file with the same name is already there, the moved file gets a number, as in “photo (1).jpg”.</li>
       </ul>
       <details>
@@ -612,6 +630,13 @@ function ConfirmApply(props: { preview: ApplyPreview; plan: Plan; asks: number; 
             {(f) => (
               <li>
                 <code>{relative(f, props.plan.source)}</code> → trash
+              </li>
+            )}
+          </For>
+          <For each={props.preview.wouldLeave}>
+            {(f) => (
+              <li>
+                <code>{relative(f.file, props.plan.source)}</code> stays ({f.note.replace(/^in use: /, "")})
               </li>
             )}
           </For>
@@ -638,6 +663,7 @@ function Finish(props: { result: ApplyResult; decided: number; plan: Plan; drawe
   const moved = () => props.result.moved.length;
   const deleted = () => props.result.trashed.length;
   const failed = () => props.result.failed.length;
+  const inUse = () => props.result.leftAlone.length;
   /** The files the list shows above the result: they stayed, or they could not move. */
   const here = () => props.plan.items.filter((i) => drawerOf(i) === KEEP).length;
   const stayed = () => here() - failed();
@@ -666,6 +692,11 @@ function Finish(props: { result: ApplyResult; decided: number; plan: Plan; drawe
         <Show when={here() > 0}>
           {" "}
           {here() === 1 ? "The file above is" : `The ${here()} files above are`} still in {src()}.
+        </Show>
+        <Show when={inUse()}>
+          {" "}
+          {inUse() === 1 ? "One file" : `${inUse()} files`} changed after the plan was made, so {inUse() === 1 ? "it" : "they"} stayed: someone may still use{" "}
+          {inUse() === 1 ? "it" : "them"}.
         </Show>
         <Show when={props.decided}>
           {" "}

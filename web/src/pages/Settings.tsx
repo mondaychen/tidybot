@@ -25,8 +25,8 @@ const GROUPS: { title: string; open: boolean; settings: Setting[] }[] = [
       {
         key: "olderThan",
         label: "Leave recent files alone",
-        help: "Only tidy files older than this, such as 14d, 2w or 3m. Empty: tidy all files.",
-        editor: { kind: "text", placeholder: "14d" },
+        help: "Only tidy files older than this, such as 1d, 2w or 3m. A file that changes after the plan is made also stays. Empty: tidy all files.",
+        editor: { kind: "text", placeholder: "1d" },
       },
       { key: "skipOrganized", label: "Skip files that are already in a place", help: "", editor: { kind: "switch" } },
       {

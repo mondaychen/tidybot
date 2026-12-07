@@ -86,6 +86,14 @@ export function countsText(c: PlanCounts): string {
 
 export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
+/** An age as `olderThan` gives it, in words: "1d" → "1 day", "12h" → "12 hours", "3m" → "3 months". */
+export function ageWords(age: string): string {
+  const m = /^(\d+(?:\.\d+)?)\s*([hdwmy])$/i.exec(age.trim());
+  if (!m) return age;
+  const unit = { h: "hour", d: "day", w: "week", m: "month", y: "year" }[(m[2] as string).toLowerCase() as "h"];
+  return `${m[1]} ${unit}${m[1] === "1" ? "" : "s"}`;
+}
+
 /** "a, b and c" */
 export function listing(parts: string[]): string {
   if (parts.length < 2) return parts[0] ?? "";

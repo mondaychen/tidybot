@@ -5,7 +5,9 @@ import { onDiskPath } from "./file-move.js";
 import { availableName, sameFile } from "./names.js";
 import { loadConfig } from "./store/config.js";
 import { type MoveEntry, loadMoves, newId, record, trimHistory } from "./store/history.js";
-import { type Plan, targetPath } from "./store/plans.js";
+import { relativeTime } from "./output.js";
+import { recency, recentCutoff } from "./scan.js";
+import { type Plan, type PlanItem, targetPath } from "./store/plans.js";
 import { MoveBatch, recordedMove, recordedTrash, recoverPendingMoves, withMoveLock } from "./store/operations.js";
 import { isWithin } from "./paths.js";
 import { moveToSystemTrash, type TrashTarget, trashTarget } from "./trash.js";
@@ -18,23 +20,60 @@ export interface ApplyResult {
   /** Deleted files. `to` is where they are in the trash folder, or null for the system Trash. */
   trashed: { file: string; to: string | null; operationId: string }[];
   failed: { file: string; error: string }[];
+  /** Files that changed after they were proposed, within the `olderThan` period. They stay where they
+   * are (status "skipped"), because someone may still use them. */
+  leftAlone: { file: string; note: string }[];
   wouldMove?: { file: string; to: string }[];
   wouldTrash?: string[];
+  wouldLeave?: { file: string; note: string }[];
+}
+
+export interface ApplyOptions {
+  dryRun?: boolean;
+  onConflict?: ConflictPolicy;
+  /** Move files that changed recently too (ignore `olderThan`). */
+  anyAge?: boolean;
 }
 
 const pendingItems = (plan: Plan) => plan.items.filter((i) => i.status === "pending" && (i.destination || i.delete));
 
-export async function applyPlan(plan: Plan, opts: { dryRun?: boolean; onConflict?: ConflictPolicy } = {}): Promise<ApplyResult> {
+/**
+ * Why a pending file stays: it changed within the `olderThan` period and after the agent proposed it,
+ * so someone may still use it. Undefined: it can move. A file the user chose in the plan always can.
+ */
+export function inUseNote(item: PlanItem, plan: Plan, cutoff: number | undefined): string | undefined {
+  if (cutoff === undefined || item.note === "edited by user") return undefined;
+  const st = fs.statSync(item.file, { throwIfNoEntry: false });
+  if (!st) return undefined;
+  const changed = recency(st);
+  if (changed <= cutoff || changed <= Date.parse(item.proposedAt ?? plan.createdAt) + CLOCK_SLACK_MS) return undefined;
+  return `in use: changed ${relativeTime(new Date(changed).toISOString())}, after the plan was made`;
+}
+
+/** FAT and exFAT keep times in 2-second steps, so a file can look a little newer than it is. */
+const CLOCK_SLACK_MS = 2000;
+
+const cutoffFor = (opts: ApplyOptions) => (opts.anyAge ? undefined : recentCutoff(loadConfig().olderThan));
+
+export async function applyPlan(plan: Plan, opts: ApplyOptions = {}): Promise<ApplyResult> {
   if (plan.discarded) throw new TidyError(`Plan ${plan.id} was discarded.`, "discarded");
   if (opts.dryRun) {
     // A preview moves nothing, so it needn't wait for (or be blocked by) a running move.
-    const pending = pendingItems(plan);
+    const cutoff = cutoffFor(opts);
+    const wouldLeave: { file: string; note: string }[] = [];
+    const pending = pendingItems(plan).filter((i) => {
+      const note = inUseNote(i, plan, cutoff);
+      if (note) wouldLeave.push({ file: i.file, note });
+      return !note;
+    });
     return {
       moved: [],
       trashed: [],
       failed: [],
+      leftAlone: [],
       wouldMove: pending.filter((i) => !i.delete).map((i) => ({ file: i.file, to: targetPath(i) as string })),
       wouldTrash: pending.filter((i) => i.delete).map((i) => i.file),
+      wouldLeave,
     };
   }
   return withMoveLock(async () => {
@@ -48,18 +87,25 @@ export async function applyPlan(plan: Plan, opts: { dryRun?: boolean; onConflict
         item.note = undefined;
       }
     }
-    return applyPending(plan, opts.onConflict);
+    return applyPending(plan, opts.onConflict, cutoffFor(opts));
   });
 }
 
-async function applyPending(plan: Plan, onConflict?: ConflictPolicy): Promise<ApplyResult> {
-  const result: ApplyResult = { moved: [], trashed: [], failed: [] };
+async function applyPending(plan: Plan, onConflict: ConflictPolicy | undefined, cutoff: number | undefined): Promise<ApplyResult> {
+  const result: ApplyResult = { moved: [], trashed: [], failed: [], leftAlone: [] };
   const batch = new MoveBatch(plan);
   const config = loadConfig();
   try {
     for (const item of pendingItems(plan)) {
       try {
         if (!fs.existsSync(item.file)) throw new TidyError("file no longer exists");
+        const inUse = inUseNote(item, plan, cutoff);
+        if (inUse) {
+          item.status = "skipped";
+          item.note = inUse;
+          result.leftAlone.push({ file: item.file, note: inUse });
+          continue;
+        }
         // Plans from older versions may spell the name differently from the disk.
         item.file = onDiskPath(item.file);
         if (item.delete) {

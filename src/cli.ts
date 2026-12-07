@@ -9,7 +9,7 @@ import { type ConflictPolicy, applyPlan, compactHistory, forgetMove, selectMoves
 import { emit, fail, isJsonMode, renderMoves, renderPlan, setJsonMode, warn } from "./output.js";
 import { PROJECT_DIRNAME, contractHome, projectDir, resolvePath, setScopeOverride, tidybotHome } from "./paths.js";
 import { describeLeftOut, findItem, propose, reopenPlan, retargetAll, skip } from "./planner.js";
-import { compactEntry, inspect, parseAge, scan } from "./scan.js";
+import { compactEntry, inspect, recentCutoff, scan } from "./scan.js";
 import {
   SCALAR_KEYS,
   type Scope,
@@ -138,7 +138,7 @@ async function runScan(dirArg: string | undefined, o: Record<string, unknown>, e
     match: o.match as string | undefined,
     maxFiles: (o.maxFiles as number | undefined) ?? config.maxFiles,
     offset: o.offset as number | undefined,
-    before: olderThan ? Date.now() - parseAge(olderThan) : undefined,
+    before: recentCutoff(olderThan),
     excerptChars: excerptChars ?? config.excerptChars,
     allowRules: config.allowRules,
     // Deleted files are out of the way, never something to organize.
@@ -298,11 +298,12 @@ program
   .option("-s, --source <dir>", "directory that relative file paths refer to (default: config `source`)")
   .option("-a, --append [planId]", "merge into an existing open plan (default: latest open)")
   .option("--allow-unsummarized", "accept images that have no cached summary")
+  .option("--any-age", "also propose files that changed within the configured olderThan period")
   .action(async (file: string | undefined, o) => {
     const input = readInput(o, file);
     const config = loadConfig();
     const appendTo = o.append ? loadPlan(o.append === true ? undefined : o.append) : undefined;
-    const plan = await propose(input, { source: o.source ?? config.source, config, appendTo, allowUnsummarized: o.allowUnsummarized });
+    const plan = await propose(input, { source: o.source ?? config.source, config, appendTo, allowUnsummarized: o.allowUnsummarized, anyAge: o.anyAge });
     emit({ ok: true, plan }, () => `${renderPlan(plan)}\n${reviewHint(plan.id)}`);
   });
 
@@ -650,17 +651,20 @@ program
   .argument("[planId]")
   .option("-n, --dry-run", "show what would move")
   .option("-y, --yes", "don't ask for confirmation (required when not on a TTY)")
+  .option("--any-age", "also move files that changed after the plan was made, within the olderThan period")
   .addOption(
     new Option("--on-conflict <policy>", "if a same-named file exists at the destination").choices(["fail", "rename"]).default("fail"),
   )
   .action(async (id: string | undefined, o) => {
     const p = loadPlan(id);
-    const preview = await applyPlan(p, { dryRun: true });
+    const preview = await applyPlan(p, { dryRun: true, anyAge: o.anyAge });
     const moves = preview.wouldMove?.length ?? 0;
     const deletions = preview.wouldTrash?.length ?? 0;
+    const leave = preview.wouldLeave ?? [];
+    const leaveText = leave.length ? `\n\n${describeLeftAlone(leave)}` : "";
     if (o.dryRun || moves + deletions === 0) {
-      emit({ ok: true, dryRun: true, planId: p.id, wouldMove: preview.wouldMove, wouldTrash: preview.wouldTrash }, () =>
-        moves + deletions === 0 ? "Nothing pending in this plan." : renderPlan(p),
+      emit({ ok: true, dryRun: true, planId: p.id, wouldMove: preview.wouldMove, wouldTrash: preview.wouldTrash, wouldLeave: leave }, () =>
+        moves + deletions === 0 ? `Nothing to move in this plan.${leaveText}` : `${renderPlan(p)}${leaveText}`,
       );
       return;
     }
@@ -668,7 +672,7 @@ program
       if (!process.stdin.isTTY || isJsonMode()) {
         throw new TidyError("Refusing to move or delete files without confirmation. Re-run with --yes once the plan is approved.", "needs_confirmation");
       }
-      process.stderr.write(`${renderPlan(p)}\n\n`);
+      process.stderr.write(`${renderPlan(p)}${leaveText}\n\n`);
       const what = [moves ? `move ${moves} file(s)` : "", deletions ? `delete ${deletions} file(s) (${describeTrash(trashStatus(loadConfig()))})` : ""]
         .filter(Boolean)
         .join(" and ");
@@ -677,12 +681,13 @@ program
         return;
       }
     }
-    const result = await applyPlan(p, { onConflict: o.onConflict as ConflictPolicy });
+    const result = await applyPlan(p, { onConflict: o.onConflict as ConflictPolicy, anyAge: o.anyAge });
     const toSystem = result.trashed.filter((t) => t.to === null).length;
     emit({ ok: result.failed.length === 0, planId: p.id, ...result }, () =>
       [
         `Moved ${result.moved.length} file(s).`,
         result.trashed.length ? `Deleted ${result.trashed.length} file(s)${toSystem ? `; ${toSystem} went to the system Trash, restore those from there` : ""}.` : "",
+        result.leftAlone.length ? describeLeftAlone(result.leftAlone) : "",
         ...result.failed.map((f) => `  ✗ ${contractHome(f.file)}: ${f.error}`),
         result.moved.length || result.trashed.length > toSystem ? `Undo with: tidybot undo --plan ${p.id}` : "",
       ]
@@ -691,6 +696,15 @@ program
     );
     if (result.failed.length) process.exitCode = 1;
   });
+
+/** Files that `apply` leaves where they are because they changed after the plan was made. */
+function describeLeftAlone(files: { file: string; note: string }[]): string {
+  return [
+    `${files.length} file(s) stay where they are: they changed after the plan was made, so someone may still use them.`,
+    ...files.map((f) => `  - ${contractHome(f.file)}: ${f.note.replace(/^in use: /, "")}`),
+    "To move them anyway: tidybot apply --any-age, or choose them yourself with tidybot plan set.",
+  ].join("\n");
+}
 
 program
   .command("history")

@@ -80,6 +80,10 @@ export interface PlanContext {
   rename: string;
   naming: string;
   extensionCase?: string;
+  /** `olderThan` at that time ("" = off). Plans from before it was recorded have none. */
+  olderThan?: string;
+  /** The agent proposed with --any-age, so recent files were not left alone. */
+  anyAge?: boolean;
   rules: string[];
   places: PlaceInfo[];
 }
@@ -196,11 +200,15 @@ export interface ApplyResult {
   moved: { file: string; to: string; operationId: string }[];
   trashed: { file: string; to: string | null; operationId: string }[];
   failed: { file: string; error: string }[];
+  /** Files that changed after the plan was made, within the `olderThan` period: they stayed. */
+  leftAlone: { file: string; note: string }[];
 }
 
 export interface ApplyPreview {
   wouldMove: { file: string; to: string }[];
   wouldTrash: string[];
+  /** Files that `apply` leaves where they are now, because they changed after the plan was made. */
+  wouldLeave: { file: string; note: string }[];
   trash: TrashStatus;
   /** Identifies the plan as previewed. Give it to `apply`, which refuses a plan that changed since. */
   revision: string;
